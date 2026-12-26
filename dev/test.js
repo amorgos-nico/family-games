@@ -67,6 +67,29 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
       }
       await p.waitForSelector(".end"); await p.shot("crossword-turns-end");
     },
+    async sudokuSolo() {
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-kind="sudoku"]'); await p.shot("sudoku-setup"); await p.tap('#level [data-v="2"]'); await p.tap("#start");
+      const g = (await games(p))[0], sol = g.p.solution, open = [...g.p.given].map((c, i) => c === " " ? i : -1).filter((i) => i >= 0), cell = (i) => p.locator(`#c [data-i="${i}"]`), put = async (i, n) => { await cell(i).click(); await p.locator(`.numbers [data-key="${n}"]`).click(); };
+      await p.wide("sudoku"); console.log("sudoku overflow iPhone 13:", await p.evaluate(() => document.documentElement.scrollHeight - innerHeight));
+      await p.tap('[data-tool="notes"]'); await put(open[1], 3); await p.locator('.numbers [data-key="7"]').click(); await put(open[4], 1); assert.deepEqual((await games(p))[0].notes[open[1]], [3, 7]); await p.shot("sudoku-notes"); await p.tap('[data-tool="notes"]');
+      const no = sol[open[0]] === "9" ? "1" : "9"; await put(open[0], no); await p.tap('[data-tool="hint"]'); assert.match(await p.innerText("#tip"), /isn't right/); await p.tap('[data-tool="check"]'); assert.equal(await p.locator("#c .wrong").count(), 1); await p.shot("sudoku-wrong");
+      await p.locator('#c [data-i="' + open[0] + '"]').click(); await p.tap('[data-key="Backspace"]');
+      await p.tap('[data-tool="hint"]'); await p.shot("sudoku-hint"); await p.tap('[data-tool="hint"]'); assert.match(await p.innerText("#tip"), /It goes here/); await p.shot("sudoku-hint2");
+      await p.tap('[data-tool="show"]'); const shown = (await games(p))[0].shown; assert.equal(shown.length, 1);
+      await p.reload(); await p.tap("[data-game]");
+      for (const i of open) if (!shown.includes(i)) await put(i, sol[i]);
+      await p.waitForSelector("#send"); await p.shot("sudoku-end"); await p.tap("#send"); const link = (await p.evaluate(() => shared)).url;
+      const c = await phone("Ben", "Pixel 7", link.slice(U.length)); await c.hello(); assert.match(await c.innerText(".pad p"), /Hard sudoku/); await c.tap("#play"); assert.equal((await games(c))[0].p.given, g.p.given); await c.shot("sudoku-pixel");
+    },
+    async sudokuTurns() {
+      const p = await phone("Ada", "iPhone SE"); await p.hello(); await p.tap('[data-kind="sudoku"]'); await p.tap('[data-v="turns"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap("#start");
+      const g = (await games(p))[0], sol = g.p.solution, open = [...g.p.given].map((c, i) => c === " " ? i : -1).filter((i) => i >= 0); await p.wide("sudoku small");
+      console.log("sudoku overflow iPhone SE:", await p.evaluate(() => document.documentElement.scrollHeight - innerHeight));
+      const go = async (i, n) => { await p.locator(`#c [data-i="${i}"]`).click(); await p.locator(`.numbers [data-key="${n}"]`).click(); await p.locator('[data-tool="done"]').click(); };
+      await go(open[0], sol[open[0]] === "9" ? 1 : 9); let s = (await games(p))[0]; assert.deepEqual([s.points, s.now, s.fill], [[0, 0], 1, g.p.given]); await p.tap('[data-tool="hint"]'); await p.shot("sudoku-turns");
+      for (const i of open) await go(i, sol[i]);
+      await p.waitForSelector(".end"); await p.shot("sudoku-turns-end"); await p.tap(".end [data-back]"); await p.tap('[data-to="scores"]'); await p.shot("scores-small"); await p.wide("scores small");
+    },
     async memory() {
       const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-to="photos"]');
       const jpg = await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "teal"; x.fillRect(0, 0, 900, 600); return c.toDataURL("image/jpeg").split(",")[1]; });

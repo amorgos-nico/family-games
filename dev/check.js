@@ -1,8 +1,10 @@
 // Checks every theme: node dev/check.js
 const fs = require("fs"), vm = require("vm"), c = vm.createContext({});
-const src = ["words.js", "packs.js", "layout.js"].map((f) => fs.readFileSync(__dirname + "/../" + f, "utf8")).join("\n") + ";this.x={ANSWERS,PACKS,SEASONAL,makePuzzle}";
-vm.runInContext(src, c);
-const { PACKS, SEASONAL, makePuzzle, ANSWERS } = c.x;
+const src = ["words.js", "packs.js", "layout.js", "sudoku.js"].map((f) => fs.readFileSync(__dirname + "/../" + f, "utf8")).join("\n") + ";this.x={SUDOKU,ANSWERS,PACKS,SEASONAL,makePuzzle}";
+// The two helpers that sudoku.js borrows from app.js
+const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), dice = app.match(/function dice[\s\S]*?\n}/)[0], mix = app.match(/function shuffle.*/)[0];
+vm.runInContext(dice + "\n" + mix + "\n" + src, c);
+const { SUDOKU, PACKS, SEASONAL, makePuzzle, ANSWERS } = c.x;
 const rnd = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 let bad = 0, words = 0; const fail = (...a) => { bad++; console.log(...a); };
 if (new Set(ANSWERS).size !== ANSWERS.length) fail("double answers");
@@ -27,4 +29,20 @@ for (const p of PACKS) {
   }
   if (least < 14) fail("few words", p.title, least);
 }
-console.log(PACKS.length, "themes,", words, "clues,", bad, "problems");
+// Counted by plain trial, separately from the reasoning that made the puzzle.
+const count = (v) => {
+  let at = -1, opts;
+  for (let i = 0; i < 81; i++) if (!v[i]) { const o = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !SUDOKU.peers[i].some((p) => v[p] === d)); if (!opts || o.length < opts.length) { opts = o; at = i; } }
+  if (at < 0) return 1;
+  let n = 0; for (const d of opts) { v[at] = d; n += count(v); if (n > 1) break; } v[at] = 0; return n;
+};
+let sudokus = 0;
+for (const level of [0, 1, 2]) for (let s = 1; s <= 200; s++) {
+  const seed = s * 104729, p = SUDOKU.make(seed, level), v = [...p.given].map((x) => +x || 0); sudokus++;
+  if (SUDOKU.make(seed, level).given !== p.given) fail("sudoku not repeatable", level, seed);
+  if (count([...v]) !== 1) fail("sudoku without one solution", level, seed);
+  // Fill some squares in any order, as people do: there must always be a next hint, and it must be right.
+  const r = rnd(s), w = v.map((x, i) => x || (r() < .3 ? +p.solution[i] : 0)); let h;
+  while (w.includes(0)) { h = SUDOKU.next(w, 2); if (!h || +p.solution[h.i] !== h.n) { fail("bad hint", level, seed); break; } w[h.i] = h.n; }
+}
+console.log(PACKS.length, "themes,", words, "clues,", sudokus, "sudokus,", bad, "problems");

@@ -1,7 +1,7 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const NAMES = { crossword: "Crossword", wordle: "Wordle", memory: "Memory" };
+const NAMES = { crossword: "Crossword", sudoku: "Sudoku", wordle: "Wordle", memory: "Memory" };
 const ART = ["🎄", "⛄", "🎁", "🦌", "🔔", "⭐", "🧦", "🍪", "🌻", "🐝", "🦊", "🐧", "🍓", "🎈", "⛵", "🫖", "🚲", "🌈"];
 const tidy = (n) => String(n ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, "").trim().slice(0, 16);
 
@@ -100,7 +100,7 @@ const scene = () => `<div class="scene">${window.SCENE}</div>`;
 app.addEventListener("click", (e) => { if (e.target.closest("[data-back]")) home(); });
 
 screens.hello = (next) => {
-  app.innerHTML = `${scene()}<form class="pad on-field"><h1>Family Games</h1><p>Crosswords, Wordle and Memory. What is your name?</p>
+  app.innerHTML = `${scene()}<form class="pad on-field"><h1>Family Games</h1><p>Crosswords, sudoku, Wordle and Memory. What is your name?</p>
     <input type="text" id="name" aria-label="Your name" placeholder="Your name" maxlength="16" autocomplete="given-name"><button class="btn gold">Let's play</button></form>`;
   $("form").onsubmit = (e) => {
     e.preventDefault();
@@ -112,7 +112,9 @@ screens.hello = (next) => {
   };
 };
 
+const LEVELS = [["Easy", "Plenty of numbers to start with"], ["Medium", "A bit more to work out"], ["Hard", "Needs patience, but never guessing"]];
 const icons = {
+  sudoku: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#dcebdf"/><rect x="9" y="9" width="66" height="66" rx="6" fill="#1f2430"/>${["5 9", " 2 ", "7 4"].flatMap((r, i) => [...r].map((n, j) => `<rect x="${11.500 + j * 21}" y="${11.500 + i * 21}" width="19" height="19" rx="3" fill="${i === 1 && j === 1 ? "#f5b82e" : "#fff"}"/><text x="${21 + j * 21}" y="${26.500 + i * 21}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="16" fill="#1f2430">${n}</text>`)).join("")}</svg>`,
   crossword: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#1f2430"/>${[[0, 1, "F"], [1, 0, "J"], [1, 1, "O"], [1, 2, "Y"], [2, 1, "X"]].map(([r, c, l]) => `<rect x="${9 + c * 23}" y="${9 + r * 23}" width="21" height="21" rx="4" fill="#fff"/><text x="${19.5 + c * 23}" y="${25 + r * 23}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="16" fill="#1f2430">${l}</text>`).join("")}</svg>`,
   wordle: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#efe6d0"/>${["xygxx", "gxyxg", "ggggg"].map((r, i) => [...r].map((m, j) => `<rect x="${7 + j * 14.4}" y="${20 + i * 15}" width="12.500" height="12.500" rx="3" fill="${{ x: "#a9a596", y: "#d99a1b", g: "#2e7d4f" }[m]}"/>`).join("")).join("")}</svg>`,
   memory: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#cfe3ee"/><g transform="rotate(-9 30 42)"><rect x="11" y="18" width="36" height="48" rx="7" fill="#d0433c"/><path d="M29 32l3 7 7 .6-5.400 4.800 1.700 7-6.300-3.800-6.300 3.800 1.700-7-5.400-4.800 7-.6z" fill="#ffd34d"/></g><g transform="rotate(8 56 44)"><rect x="38" y="20" width="36" height="48" rx="7" fill="#fff"/><circle cx="56" cy="38" r="7" fill="#e2a57c"/><path d="M43 61q0-14 13-14t13 14z" fill="#2f6d8f"/></g></svg>`,
@@ -122,7 +124,7 @@ screens.home = () => {
   const draw = () => {
     app.innerHTML = `${scene()}<div class="pad on-field"><h1>${window.HELLO}, ${esc(me)}!</h1>
       ${games.length ? `<div class="games">${games.slice(0, 4).map((g) => `<div class="open"><div><b>${esc(titleOf(g))}</b><small>${esc(g.players.length > 1 ? list(g.players) : g.chal ? `Challenge from ${g.chal.name}` : "On your own")}</small></div><button class="btn gold" data-game="${g.id}">Carry on</button><button class="x" data-remove="${g.id}" aria-label="Remove this game">×</button></div>`).join("")}</div>` : ""}
-      <div class="games">${[["crossword", `${PACKS.length} themes, with friendly clues`], ["wordle", "Guess the five-letter word"], ["memory", "Find the matching pictures"]].map(([k, t]) => `<button class="game" data-kind="${k}">${icons[k]}<span><span class="big">${NAMES[k]}</span><p>${t}</p></span></button>`).join("")}</div>
+      <div class="games">${[["crossword", `${PACKS.length} themes, with friendly clues`], ["sudoku", "Easy, medium or hard, with hints"], ["wordle", "Guess the five-letter word"], ["memory", "Find the matching pictures"]].map(([k, t]) => `<button class="game" data-kind="${k}">${icons[k]}<span><span class="big">${NAMES[k]}</span><p>${t}</p></span></button>`).join("")}</div>
       <div class="foot"><button data-to="photos">My photos</button><button data-to="scores">Scores</button><button data-more>More</button></div></div>`;
   };
   draw();
@@ -138,7 +140,7 @@ screens.home = () => {
   leave = () => { $("#app").onclick = null; };
 };
 const packOf = (id) => PACKS.find((p) => p.id === id) ?? mine.find((p) => p.id === id);
-const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surprise mix" : packOf(g.pack)?.title ?? g.title ?? "Family puzzle" : NAMES[g.kind];
+const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surprise mix" : packOf(g.pack)?.title ?? g.title ?? "Family puzzle" : g.kind === "sudoku" ? `${LEVELS[g.level][0]} sudoku` : NAMES[g.kind];
 
 function more() {
   ask(`<h2>More</h2><label>Your name<input type="text" id="newname" maxlength="16" value="${esc(me)}"></label>
@@ -151,9 +153,10 @@ function more() {
 }
 
 screens.setup = ({ kind }) => {
-  let mode = "solo", pairs = 8, chosen = [me];
+  let mode = "solo", pairs = 8, level = store.get("level", 0), chosen = [me];
   const what = {
     crossword: ["Fill it in at your own pace, with hints", "Take turns, one word at a time. Each right word scores a point"],
+    sudoku: ["Fill it in at your own pace, with hints", "Take turns, one number at a time. Each right number scores a point"],
     wordle: ["Six guesses to find the word", "Everyone gets the same word, one after the other"],
     memory: ["Find all the pairs in as few turns as you can", "Take turns. A pair means you go again"],
   }[kind];
@@ -162,6 +165,7 @@ screens.setup = ({ kind }) => {
   app.innerHTML = `${bar(NAMES[kind])}<div class="pad"><h2>Who is playing?</h2><div class="pick" id="mode"><button data-v="solo"><span>Just me</span><small>${what[0]}</small></button><button data-v="turns"><span>Together on this phone</span><small>${what[1]}</small></button></div>
     <div id="who" hidden><div class="pick two" id="people"></div><div class="row" style="margin-top:10px"><input type="text" id="extra" placeholder="Add a name" aria-label="Add a name" maxlength="16"><button class="btn light" id="plus" style="flex:none;width:auto">Add</button></div></div>
     ${kind === "memory" ? `<h2>How many pairs?</h2><div class="pick four" id="pairs">${[6, 8, 10, 12].map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div><button class="btn light" id="add">Use my own photos</button>` : ""}
+    ${kind === "sudoku" ? `<h2>How hard?</h2><div class="pick" id="level">${LEVELS.map(([n, t], i) => `<button data-v="${i}"><span>${n}</span><small>${t}</small></button>`).join("")}</div>` : ""}
     ${kind === "crossword" ? `${AI ? `<h2>What should it be about?</h2><input type="text" id="topic" maxlength="80" placeholder="Any topic you like" aria-label="Topic" enterkeyhint="go"><button class="btn gold" id="write">Write my puzzle</button><p class="note">Claude, an AI, writes a brand new puzzle for you. That takes about half a minute.</p><h2>Or pick a theme</h2>` : `<h2>Pick a theme</h2>`}<button class="btn ${AI ? "light" : "gold"}" data-pack="surprise">Surprise me</button><div class="pick two" id="packs">${[...(AI ? mine : []), ...packs].map((p) => `<button data-pack="${p.id}">${esc(p.title)}${done.includes(p.id) ? "<small>Played</small>" : ""}</button>`).join("")}</div>` : `<button class="btn gold" id="start">Start</button>`}
     <p class="note">Is someone far away? Finish a game and send them the same one as a challenge.</p></div>`;
   const press = (id, v) => $$(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(v)));
@@ -169,7 +173,7 @@ screens.setup = ({ kind }) => {
     $("#who").hidden = mode === "solo";
     $("#people").innerHTML = people.map((p) => `<button data-p="${esc(p)}" aria-pressed="${chosen.includes(p)}">${esc(p)}</button>`).join("");
   };
-  press("mode", mode); press("pairs", pairs); drawPeople();
+  press("mode", mode); press("pairs", pairs); press("level", level); drawPeople();
   $("#mode").onclick = (e) => { const b = e.target.closest("button"); if (b) { press("mode", mode = b.dataset.v); drawPeople(); } };
   $("#people").onclick = (e) => { const p = e.target.closest("button")?.dataset.p; if (!p) return; chosen = chosen.includes(p) ? chosen.filter((x) => x !== p) : [...chosen, p]; drawPeople(); };
   const plus = () => { const n = tidy($("#extra").value); if (!n) return; addPerson(n); if (!chosen.includes(n)) chosen.push(n); $("#extra").value = ""; drawPeople(); };
@@ -178,12 +182,13 @@ screens.setup = ({ kind }) => {
   const start = (pack) => {
     if (mode === "turns") plus();
     if (mode === "turns" && (chosen.length < 2 || chosen.length > 4)) return toast(chosen.length < 2 ? "Pick at least two players." : "Four players at most, please.");
-    begin({ kind, pack, pairs, seed: newSeed(), players: mode === "solo" ? [me] : chosen });
+    begin({ kind, pack, pairs, level, seed: newSeed(), players: mode === "solo" ? [me] : chosen });
   };
   if (kind === "memory") {
     $("#pairs").onclick = (e) => { const b = e.target.closest("button"); if (b) press("pairs", pairs = +b.dataset.v); };
     $("#add").onclick = () => go("photos");
   }
+  if (kind === "sudoku") $("#level").onclick = (e) => { const b = e.target.closest("button"); if (b) { press("level", level = +b.dataset.v); store.set("level", level); } };
   if (kind === "crossword") $(".pad").addEventListener("click", (e) => { const p = e.target.closest("[data-pack]")?.dataset.pack; if (p) start(p); });
   if (AI && kind === "crossword") {
     const write = () => {
@@ -216,7 +221,7 @@ function puzzleFor(g) {
   return makePuzzle(shuffle(all, rng).slice(0, 30), rng);
 }
 async function begin(o, replace = true) {
-  const g = { id: Math.random().toString(36).slice(2), kind: o.kind, pack: o.pack, pairs: o.pairs, seed: o.seed, players: o.players, chal: o.chal ?? null, title: packOf(o.pack)?.title, now: 0, secs: 0 };
+  const g = { id: Math.random().toString(36).slice(2), kind: o.kind, pack: o.pack, pairs: o.pairs, level: o.level, seed: o.seed, players: o.players, chal: o.chal ?? null, title: packOf(o.pack)?.title, now: 0, secs: 0 };
   if (g.kind === "wordle") {
     const used = store.get("words", []), word = () => ANSWERS[Math.floor(dice(g.seed)() * ANSWERS.length)];
     if (!g.chal) for (let i = 0; i < 300 && used.includes(word()); i++) g.seed = newSeed();
@@ -227,6 +232,9 @@ async function begin(o, replace = true) {
     g.p = puzzleFor(g);
     g.fill = g.p.solution.replace(/[A-Z]/g, " "); g.shown = []; g.wrong = []; g.points = g.players.map(() => 0);
     store.set("played", [...new Set([...store.get("played", []), g.pack])]);
+  } else if (g.kind === "sudoku") {
+    g.p = SUDOKU.make(g.seed, g.level);
+    g.fill = g.p.given; g.notes = {}; g.shown = []; g.wrong = []; g.points = g.players.map(() => 0);
   } else {
     const rng = dice(g.seed), idx = Array.from({ length: g.pairs }, (_, i) => i), layout = shuffle([...idx, ...idx], rng);
     // The positions are the same on every phone; the pictures are your own photos where there are enough.
@@ -253,11 +261,12 @@ const detailOf = (g, s) => g.kind === "wordle" ? s > 6 ? "not solved" : `solved 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /* ---------- challenge links: the whole game fits in the link ---------- */
-const K = { c: "crossword", w: "wordle", m: "memory" };
+const K = { s: "sudoku", c: "crossword", w: "wordle", m: "memory" };
 function makeLink(g, reply) {
   const o = { k: g.kind[0], s: g.seed, n: g.players[0], r: g.score, i: g.chal?.id ?? g.id };
   if (g.kind === "crossword") o.p = g.pack;
   if (g.kind === "memory") o.q = g.pairs;
+  if (g.kind === "sudoku") o.l = g.level;
   if (reply) { o.to = g.chal.name; o.tr = g.chal.score; }
   const bytes = new TextEncoder().encode(JSON.stringify(o));
   return location.origin + location.pathname + "#play=" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -271,8 +280,9 @@ function readLink(text) {
     if (!kind || !name || !int(o.s, 2 ** 31) || !int(o.r, 1e6)) return null;
     if (kind === "crossword" && o.p !== "surprise" && !packOf(o.p) && !(AI && /^ai-[0-9a-f-]{36}$/.test(o.p))) return null;
     if (kind === "memory" && ![6, 8, 10, 12].includes(o.q)) return null;
+    if (kind === "sudoku" && !int(o.l, 2)) return null;
     if (o.to != null && !int(o.tr, 1e6)) return null;
-    return { kind, seed: o.s, pack: o.p, pairs: o.q, name, score: o.r, id: String(o.i).slice(0, 20), to: o.to != null ? tidy(o.to) : null, toScore: o.tr };
+    return { kind, seed: o.s, pack: o.p, pairs: o.q, level: o.l, name, score: o.r, id: String(o.i).slice(0, 20), to: o.to != null ? tidy(o.to) : null, toScore: o.tr };
   } catch { return null; }
 }
 async function sendLink(text, url) {
@@ -281,7 +291,7 @@ async function sendLink(text, url) {
   catch { ask(`<h2>Copy this link</h2><input type="text" readonly value="${esc(url)}" onfocus="this.select()"><button class="btn" value="no">Done</button>`); }
 }
 screens.challenge = (c) => {
-  const g = { kind: c.kind, pack: c.pack };
+  const g = { kind: c.kind, pack: c.pack, level: c.level };
   let head, text, button = "";
   if (c.to) {
     const diff = c.toScore - c.score, seen = store.get("replies", []), key = c.id + c.name;
@@ -295,12 +305,12 @@ screens.challenge = (c) => {
     }
   } else {
     head = `${c.name} challenges you!`;
-    text = `${c.kind === "crossword" ? `Crossword: ${titleOf(g)}` : NAMES[c.kind]}. ${c.kind === "wordle" ? c.score > 6 ? `${c.name} could not find the word. Can you?` : `${c.name} found the word in ${plural(c.score, "guess").replace("guesss", "guesses")}.` : c.kind === "memory" ? `${c.name} found all ${c.pairs} pairs in ${plural(c.score, "turn")}.` : `${c.name} finished it in ${clock(c.score)}.`} You get exactly the same one.`;
+    text = `${c.kind === "crossword" ? `Crossword: ${titleOf(g)}` : titleOf(g)}. ${c.kind === "wordle" ? c.score > 6 ? `${c.name} could not find the word. Can you?` : `${c.name} found the word in ${plural(c.score, "guess").replace("guesss", "guesses")}.` : c.kind === "memory" ? `${c.name} found all ${c.pairs} pairs in ${plural(c.score, "turn")}.` : `${c.name} finished it in ${clock(c.score)}.`} You get exactly the same one.`;
     button = `<button class="btn gold" id="play">Play</button>`;
   }
   app.innerHTML = `${scene()}<div class="pad on-field"><h1>${esc(head)}</h1><p>${esc(text)}</p>${button}<button class="btn light" data-back>${button ? "Not now" : "Home"}</button></div>`;
   if (button) $("#play").onclick = () => {
-    const play = () => begin({ kind: c.kind, pack: c.pack, pairs: c.pairs, seed: c.seed, players: [me], chal: { name: c.name, score: c.score, id: c.id } });
+    const play = () => begin({ kind: c.kind, pack: c.pack, pairs: c.pairs, level: c.level, seed: c.seed, players: [me], chal: { name: c.name, score: c.score, id: c.id } });
     if (c.kind !== "crossword" || c.pack === "surprise" || packOf(c.pack)) return play();
     withCode(async () => { try { keep(await claude("fetch", { id: c.pack.slice(3) })); play(); } catch (e) { toast(e.message); } });
   };
@@ -313,13 +323,13 @@ const keyboard = (enter) => `<div class="keys">${ROWS.map((r, i) => `<div>${i ==
 screens.game = ({ id }) => {
   const g = games.find((x) => x.id === id);
   if (!g) return home();
-  const ui = { wordle, crossword, memory }[g.kind](g);
+  const ui = { wordle, crossword, sudoku, memory }[g.kind](g);
   ui.draw();
   const onKey = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !ui.key || $("#dialog").open) return;
     if (e.target.closest?.("button") && e.key === "Enter" && e.target.dataset.key === undefined && !e.target.dataset.i) return;
     const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-    if (/^([A-Z]|Enter|Backspace|Arrow\w+)$/.test(k)) { e.preventDefault(); ui.key(k); }
+    if (/^([A-Z0-9]|Enter|Backspace|Arrow\w+)$/.test(k)) { e.preventDefault(); ui.key(k); }
   };
   const tick = setInterval(() => { if (!document.hidden && !g.done) { g.secs++; if (g.secs % 10 === 0) saveGames(); } }, 1000);
   addEventListener("keydown", onKey);
@@ -510,6 +520,92 @@ function crossword(g) {
   };
   return { draw, key };
 }
+function sudoku(g) {
+  const { given, solution: sol } = g.p, many = g.players.length > 1, { units, peers } = SUDOKU;
+  let at = given.indexOf(" "), draft = "", notes = false, tip = null, told = "";
+  const num = (i) => i === at && draft ? draft : g.fill[i], fixed = (i) => given[i] !== " " || g.shown.includes(i) || (many && g.fill[i] !== " ");
+  if (g.fill[at] !== " ") at = Math.max(0, g.fill.indexOf(" "));
+  app.innerHTML = `${bar(titleOf(g))}<div class="play"><div class="sudoku" id="c">${[...sol].map((_, i) => `<button data-i="${i}"></button>`).join("")}</div>
+    <div id="desk"><p class="tip" id="tip" aria-live="polite"></p><div class="tools"><button data-tool="hint">Hint</button>${many ? `<button data-tool="pass">Skip my turn</button><button data-tool="done" class="go">That's my number</button>` : `<button data-tool="notes">Notes</button><button data-tool="check">Check</button><button data-tool="show">Show this one</button>`}</div>
+    <div class="numbers">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-key="${n}">${n}</button>`).join("")}<button data-key="Backspace" aria-label="Rub out">⌫</button></div></div><div id="end"></div></div>`;
+  const draw = () => {
+    const same = num(at).trim();
+    $$("#c button").forEach((b, i) => {
+      const n = num(i).trim(), marks = g.notes[i] ?? [], clash = n && !g.done && peers[i].some((p) => num(p) === n);
+      b.className = (g.done ? "" : i === at ? "here " : tip ? tip.unit != null && units[tip.unit].includes(i) ? "word " : "" : n && n === same ? "same " : peers[at].includes(i) ? "near " : "") + (given[i] === " " ? "own " : "") + (g.wrong.includes(i) ? "wrong " : clash ? "clash " : "") + (g.shown.includes(i) ? "shown" : "");
+      b.innerHTML = n || (marks.length ? `<span>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<i>${marks.includes(k) ? k : ""}</i>`).join("")}</span>` : "");
+      b.setAttribute("aria-label", `Row ${Math.floor(i / 9) + 1}, column ${i % 9 + 1}, ${n || (marks.length ? "notes " + marks.join(" ") : "empty")}`);
+    });
+    $("#chip").textContent = many ? `${g.players[g.now]}'s turn` : "";
+    $("#tip").textContent = tip ? tip.text : many ? g.players.map((p, i) => `${p} ${g.points[i]}`).join(", ") : notes ? "Notes are on: type the numbers that could go here" : "";
+    $("[data-tool=notes]")?.setAttribute("aria-pressed", notes);
+    $$(".numbers [data-key]").forEach((b) => { if (b.dataset.key.length === 1) b.classList.toggle("used", g.fill.split(b.dataset.key).length > 9); });
+    if (g.done) { $("#desk").style.display = "none"; ending(g, "Well done!"); }
+  };
+  const set = (i, n) => {
+    g.fill = g.fill.slice(0, i) + n + g.fill.slice(i + 1); g.wrong = g.wrong.filter((x) => x !== i);
+    if (n === " ") return;
+    delete g.notes[i];
+    for (const p of peers[i]) if (g.notes[p]) g.notes[p] = g.notes[p].filter((x) => x !== +n);
+  };
+  const settle = () => {
+    if (g.fill !== sol) {
+      if (!many && !g.fill.includes(" ") && told !== g.fill) { told = g.fill; toast("Nearly! A few numbers aren't right. Tap Check."); }
+      return;
+    }
+    // Every number that was shown counts as an extra minute, so challenges stay fair.
+    const n = g.shown.length, secs = Math.max(1, g.secs), top = Math.max(...g.points);
+    finish(g, g.players.map((name, i) => many ? { name, won: g.points[i] === top, detail: plural(g.points[i], "number") }
+      : { name, won: true, detail: `${LEVELS[g.level][0]}, finished in ${clock(secs)}${n ? `, plus ${plural(n, "minute")} for shown numbers` : ""}` }), secs + n * 60);
+  };
+  const nextTurn = (text) => { draft = ""; tip = null; g.now = (g.now + 1) % g.players.length; toast(`${text} Now ${g.players[g.now]}.`.trim()); };
+  const claim = () => {
+    if (!draft) return toast("Pick an empty square and a number first.");
+    const right = draft === sol[at], who = g.players[g.now];
+    if (right) { set(at, draft); g.points[g.now]++; }
+    draft = ""; settle();
+    if (!g.done) nextTurn(right ? `Right! A point for ${who}.` : "Not that one.");
+  };
+  // First tap: which number, and where to look. Second tap (alone on this phone): the exact square.
+  const hint = () => {
+    if (tip?.i != null) { if (!many) { at = tip.i; tip = { text: `It goes here. ${tip.how === "spot" ? `Every other square in the ${tip.name} is taken or blocked by another ${tip.n}.` : "All the other numbers are ruled out for this square."}` }; } return; }
+    if ([...g.fill].some((n, i) => n !== " " && n !== sol[i])) { tip = { text: "One of your numbers isn't right. Tap Check to see which." }; return; }
+    const s = SUDOKU.next([...g.fill].map((n) => +n || 0), 2); if (!s) return;
+    const name = s.unit < 9 ? "box" : s.unit < 18 ? "row" : "column";
+    draft = "";
+    tip = { ...s, name, text: s.how === "spot" ? `Look at the coloured ${name}. There is only one place left for the ${s.n}.` : s.how === "number" ? `One empty square in the coloured ${name} can only be one number.` : `This is a tricky one. Somewhere in the coloured ${name}, you can work out a ${s.n}.` };
+    if (units[s.unit].includes(at) || many) at = units[s.unit].find((i) => i !== s.i && g.fill[i] !== " ") ?? at;
+  };
+  const key = (k) => {
+    if (g.done) return;
+    if (k.startsWith("Arrow")) {
+      const r = Math.floor(at / 9), c = at % 9; draft = "";
+      at = { ArrowLeft: r * 9 + Math.max(0, c - 1), ArrowRight: r * 9 + Math.min(8, c + 1), ArrowUp: Math.max(0, r - 1) * 9 + c, ArrowDown: Math.min(8, r + 1) * 9 + c }[k];
+    } else if (k === "Enter") { if (many) claim(); }
+    else if (fixed(at)) { if (/^[1-9]$/.test(k)) toast("Pick an empty square first."); }
+    else if (k === "Backspace" || k === "0") { if (many) draft = ""; else if (g.fill[at] !== " ") set(at, " "); else delete g.notes[at]; }
+    else if (/^[1-9]$/.test(k)) {
+      if (many) draft = k;
+      else if (notes && g.fill[at] === " ") { const m = g.notes[at] ?? []; g.notes[at] = m.includes(+k) ? m.filter((x) => x !== +k) : [...m, +k].sort(); }
+      else { set(at, g.fill[at] === k ? " " : k); tip = null; settle(); }
+    } else return;
+    saveIfOpen(g); draw();
+  };
+  $(".play").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || g.done) return;
+    const d = b.dataset;
+    if (d.key) return key(d.key);
+    if (d.i) { if (+d.i !== at) draft = ""; at = +d.i; if (tip?.i == null) tip = null; }
+    else if (d.tool === "hint") hint();
+    else if (d.tool === "notes") { notes = !notes; tip = null; }
+    else if (d.tool === "check") { tip = null; g.wrong = [...g.fill].map((n, i) => n !== " " && n !== sol[i] ? i : -1).filter((i) => i >= 0); toast(g.wrong.length ? `${plural(g.wrong.length, "number")} to look at again.` : "All good so far!"); }
+    else if (d.tool === "show") { if (fixed(at)) toast("Pick an empty square first."); else { set(at, sol[at]); g.shown.push(at); tip = null; settle(); } }
+    else if (d.tool === "pass") nextTurn("");
+    else if (d.tool === "done") claim();
+    saveIfOpen(g); draw();
+  };
+  return { draw, key };
+}
 const saveIfOpen = (g) => { if (!g.done) saveGames(); };
 
 function memory(g) {
@@ -601,7 +697,7 @@ screens.scores = () => {
   const wins = (n) => scores.filter((s) => s.name === n && s.vs && s.won).length;
   const cell = (n, k) => { const t = scores.filter((s) => s.name === n && s.kind === k); return t.length ? `${t.filter((s) => s.won).length} of ${t.length}` : "0"; };
   app.innerHTML = `${bar("Scores")}<div class="pad"><h2>Wins against each other</h2><table><tbody>${names.sort((a, b) => wins(b) - wins(a)).map((n) => `<tr><td>${esc(n)}</td><td class="big" style="font-size:26px;text-align:right">${wins(n)}</td></tr>`).join("")}</tbody></table>
-    <h2>All games won</h2><table><thead><tr><th></th><th>Cross&shy;word</th><th>Wordle</th><th>Memory</th></tr></thead><tbody>${names.map((n) => `<tr><td>${esc(n)}</td>${["crossword", "wordle", "memory"].map((k) => `<td>${cell(n, k)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <h2>All games won</h2><table><thead><tr><th></th><th>Cross&shy;word</th><th>Sudoku</th><th>Wordle</th><th>Memory</th></tr></thead><tbody>${names.map((n) => `<tr><td>${esc(n)}</td>${["crossword", "sudoku", "wordle", "memory"].map((k) => `<td>${cell(n, k)}</td>`).join("")}</tr>`).join("")}</tbody></table>
     <h2>Latest games</h2><div class="recent">${scores.slice(0, 12).map((s) => `<p><b>${esc(s.name)}</b>, ${NAMES[s.kind]}: ${esc(s.detail)}${s.vs && s.won ? ". Won!" : ""}</p>`).join("") || `<p>No games finished yet.</p>`}</div><p class="note">These are the scores on this phone.</p></div>`;
 };
 
