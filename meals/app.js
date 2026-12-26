@@ -278,7 +278,7 @@ sheet.addEventListener("cancel", e => { e.preventDefault(); close(); });
 Store.watch(() => { S = Store.load(); if (!view) draw(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && from < today()) { from = today(); if (!view) draw(); } });
 const arrive = () => { if (!location.hash.startsWith("#send=")) return; const t = location.hash; history.replaceState(null, "", location.pathname + location.search); receive(t); };
-addEventListener("hashchange", arrive);
 { const old = L.addDays(today(), -28), ids = new Set(); for (const d of Object.keys(S.plan)) if (d < old) delete S.plan[d]; else ids.add(L.cover(S.plan[d]));
   for (const b of Object.values(S.bought)) for (const c of Object.keys(b)) if (!ids.has(c)) delete b[c]; S.skip = S.skip.filter(d => d >= today()); }
-draw(); arrive();
+// See ../invite.js: nothing opens before this phone has its invitation.
+(window.invited ?? Promise.resolve()).then(() => { addEventListener("hashchange", arrive); draw(); arrive(); });

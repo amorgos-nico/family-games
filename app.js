@@ -83,8 +83,8 @@ const clock = (s) => s < 60 ? plural(s, "second") : plural(Math.round(s / 60), "
 /* ---------- screens ---------- */
 const screens = {};
 let leave = () => {};
-// The family link stays in the address, so that "Add to Home Screen" takes it along.
-const address = () => location.pathname + location.search + (location.hash.startsWith("#family=") ? location.hash : "");
+// The invitation stays in the address, so that "Add to Home Screen" takes it along.
+const address = () => location.pathname + location.search + (location.hash.startsWith("#family=") ? location.hash : window.INVITE ? "#family=" + window.INVITE : "");
 function go(to, arg = {}, replace = false) {
   history[replace ? "replaceState" : "pushState"]({ to, arg }, "", address());
   show(to, arg);
@@ -158,7 +158,7 @@ const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surpris
 function more() {
   ask(`<h2>More</h2><label>Your name<input type="text" id="newname" maxlength="16" value="${esc(me)}"></label>
     <label>Got a challenge link? Paste it here<input type="text" id="pasted" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <button class="btn" value="yes">Done</button><p class="note">${inAlbum() ? "Family photos are shared with everyone who has the family link. Your name and scores stay on this phone." : "Your name, photos and scores stay on this phone."} The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
+    <button class="btn" value="yes">Done</button><p class="note">${inAlbum() ? "Family photos are shared with everyone who has the invitation. Your name and scores stay on this phone." : "Your name, photos and scores stay on this phone."} The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
     const n = tidy($("#newname", d).value), c = readLink($("#pasted", d).value);
     if (n && n !== me) { me = n; store.set("me", me); addPerson(me); }
     if (c) go("challenge", c); else { if ($("#pasted", d).value.trim()) toast("I can't read that link."); show("home"); }
@@ -715,7 +715,7 @@ screens.photos = async ({ need } = {}) => {
   const drawFamily = () => {
     const own = photos.filter((p) => !p.share).length, sending = photos.filter((p) => p.share && p.todo).length;
     $("#family").innerHTML = !ALBUM ? "" : !inAlbum() ? `<button class="btn light" id="join">Join the family album</button>`
-      : `<p class="note">Photos you add here are seen by everyone who has the family link.${sending ? ` Still to send: ${sending}.` : ""}</p>${own ? `<button class="btn light" id="shareown">Share ${plural(own, "photo")} from this phone</button>` : ""}`;
+      : `<p class="note">Photos you add here are seen by everyone who has the invitation.${sending ? ` Still to send: ${sending}.` : ""}</p>${own ? `<button class="btn light" id="shareown">Share ${plural(own, "photo")} from this phone</button>` : ""}`;
     $("#stays").textContent = inAlbum() ? "Names, places, years and events stay on this phone." : "Photos and events stay on this phone and are not sent anywhere.";
   };
   const load = async () => {
@@ -785,7 +785,6 @@ screens.scores = () => {
 };
 
 /* ---------- start ---------- */
-addEventListener("popstate", (e) => { if (e.state) show(e.state.to, e.state.arg); });
 function arrive() {
   const c = readLink(location.hash), bad = location.hash.startsWith("#play=") && !c;
   const family = ALBUM && location.hash.startsWith("#family=") ? readFamily(location.hash) : "";
@@ -794,5 +793,9 @@ function arrive() {
   if (bad) toast("That challenge link doesn't work. Ask for a new one.");
   joinByLink(family, () => { if ($(".tiles")) show("home"); });
 }
-addEventListener("hashchange", () => { if (/^#(play|family)=/.test(location.hash)) arrive(); });
-arrive();
+// See invite.js: nothing opens before this phone has its invitation.
+(window.invited ?? Promise.resolve()).then(() => {
+  addEventListener("popstate", (e) => { if (e.state) show(e.state.to, e.state.arg); });
+  addEventListener("hashchange", () => { if (/^#(play|family)=/.test(location.hash)) arrive(); });
+  arrive();
+});

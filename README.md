@@ -9,6 +9,15 @@ Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no accounts
 - The questions of the family games are in `family.js`.
 - Crossword themes are in `packs.js`. Run `node dev/check.js` after a change, and `node dev/test.js` to play every game in a test browser.
 
+## Invitation
+
+`invite.js` is the front door of the games, `meals/` and `mystery/`. They open for a phone that has had the invitation link once: the address of the game with `#family=` and the family code. Without it there is only a screen to paste the link.
+
+- The check compares the code with `FAMILY_PRINT` in `config.js` and needs no server. Leave it empty to open the games to everyone.
+- This code is public, so the door keeps passers-by out and no more. The photos and Claude are guarded by the server, which checks the code itself.
+- An iPhone app on the home screen has its own storage. The invitation stays in the address, so adding the game to the home screen takes it along; an older icon asks for the link once.
+- A new code means a new `*_family_code.sql` and the same fingerprint in `config.js`. `node dev/invite-test.js` checks that they match and tries the door.
+
 ## Optional shared album
 
 `supabase/functions/album` keeps small square copies of family photos, so that everyone can play with them. It is off while `ALBUM_URL` in `config.js` is empty.

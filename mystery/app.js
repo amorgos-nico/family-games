@@ -260,5 +260,5 @@ function start() {
   }
   home();
 }
-addEventListener("hashchange", start);
-start();
+// See ../invite.js: nothing opens before this phone has its invitation.
+(window.invited ?? Promise.resolve()).then(() => { addEventListener("hashchange", start); start(); });

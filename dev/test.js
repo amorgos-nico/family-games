@@ -2,7 +2,7 @@
 const { chromium, devices } = require("playwright"), http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
 const root = path.join(__dirname, ".."), shots = path.join(__dirname, "shots"); fs.mkdirSync(shots, { recursive: true });
 const type = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png" };
-const srv = http.createServer((q, s) => { const f = path.join(root, q.url.split(/[?#]/)[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { "Content-Type": type[path.extname(f)] || "text/plain" }); s.end(fs.readFileSync(f)); });
+const srv = http.createServer((q, s) => { const f = path.join(root, q.url.split(/[?#]/)[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { "Content-Type": type[path.extname(f)] || "text/plain" }); s.end(f.endsWith("config.js") ? "" : fs.readFileSync(f)); });
 const U = "http://localhost:8099/";
 const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games") || "[]"));
 (async () => {

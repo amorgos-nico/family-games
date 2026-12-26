@@ -53,6 +53,7 @@ try {
 
   // The server sleeps: photos and games stay, a removal waits, an addition is sent later
   down = true; await c.reload(); await c.tap('[data-to="photos"]'); await count(c, 2); await c.setInputFiles("#file", await pics(c, "navy")); await count(c, 3); await c.waitForFunction(() => /Still to send: 1/.test(document.querySelector("#family").textContent)); await c.shot("album-asleep");
+  await c.waitForFunction(() => document.querySelector("#toast").className !== "on"); // the same words are on it already
   await c.locator(".album .x").nth(1).tap(); await c.tap('dialog [value="yes"]'); await toast(c, /can't reach/); await count(c, 3);
   down = false; await c.reload(); await until(3); await a.reload(); await a.tap('[data-to="photos"]'); await count(a, 3);
 
