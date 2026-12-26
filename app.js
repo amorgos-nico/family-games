@@ -115,6 +115,7 @@ screens.hello = (next) => {
 
 const LEVELS = [["Easy", "Plenty of numbers to start with"], ["Medium", "A bit more to work out"], ["Hard", "Needs patience, but never guessing"]];
 const icons = {
+  mystery: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#2a2140"/><circle cx="60" cy="22" r="11" fill="#fdf3cf"/><path d="M10 74V44l10-9 10 9v-14l12-11 12 11v14l10-9 10 9v30z" fill="#0f0b1c"/><path d="M38 34h8v10h-8zM16 50h7v9h-7zM61 50h7v9h-7z" fill="#ffd34d"/><path d="M36 74V60a6 6 0 0 1 12 0v14z" fill="#7c2a20"/></svg>`,
   baby: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#cfe3ee"/><rect x="14" y="10" width="56" height="64" rx="5" fill="#fff"/><rect x="19" y="15" width="46" height="44" fill="#ffd98a"/><circle cx="42" cy="39" r="15" fill="#f1c7a3"/><path d="M42 24q8 0 5 6" fill="none" stroke="#8a5a34" stroke-width="3" stroke-linecap="round"/><circle cx="36" cy="39" r="2"/><circle cx="48" cy="39" r="2"/><circle cx="42" cy="47" r="4" fill="#d0433c"/></svg>`,
   where: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#d5e8c8"/><path d="M10 60l20-22 14 14 12-10 18 18v14H10z" fill="#4d9a43"/><path d="M42 10a19 19 0 0 1 19 19q0 13-19 31Q23 42 23 29a19 19 0 0 1 19-19z" fill="#c2452d"/><circle cx="42" cy="29" r="8" fill="#fff"/></svg>`,
   timeline: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#efe6d0"/><path d="M24 12v60" stroke="#1f2430" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="22" r="7" fill="#d99a1b"/><circle cx="24" cy="42" r="7" fill="#2e7d4f"/><circle cx="24" cy="62" r="7" fill="#c2452d"/><rect x="38" y="15" width="34" height="14" rx="4" fill="#fff"/><rect x="38" y="35" width="26" height="14" rx="4" fill="#fff"/><rect x="38" y="55" width="32" height="14" rx="4" fill="#fff"/></svg>`,
@@ -139,7 +140,8 @@ screens.home = () => {
   $("#app").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset;
-    if (d.kind) go(FAMILY[d.kind]?.screen ?? "setup", { kind: d.kind });
+    if (FAMILY[d.kind]?.link) location.href = FAMILY[d.kind].link;
+    else if (d.kind) go(FAMILY[d.kind]?.screen ?? "setup", { kind: d.kind });
     else if (d.to) go(d.to);
     else if (d.game) go("game", { id: d.game });
     else if (d.remove) sure("Stop this game?", "Remove it", () => { games = games.filter((g) => g.id !== d.remove); saveGames(); draw(); });

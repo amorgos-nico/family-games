@@ -147,6 +147,10 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
       await p.goto("about:blank"); await p.goto(back); assert.match(await p.innerText("h1"), /Ben challenges you/); await p.tap("#play"); await p.waitForSelector(".cross"); assert.equal((await games(p))[0].p.solution, g.p.solution);
       await p.tap("[data-back]"); await p.tap('[data-kind="own"]'); await p.tap("#playown"); await p.tap('[data-v="turns"]'); await p.fill("#extra", "Cas"); await p.tap("#plus"); await p.tap("#start"); await p.waitForSelector(".cross"); assert.equal((await games(p))[0].players.length, 2);
     },
+    async mystery() {
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.locator('[data-kind="mystery"]').scrollIntoViewIfNeeded(); await p.shot("home-family"); await p.tap('[data-kind="mystery"]'); await p.waitForURL(/\/mystery\/$/); await p.waitForLoadState(); assert((await p.innerText("body")).trim().length > 20);
+      await p.goBack(); await p.waitForSelector(".tiles");
+    },
     async walkingBingo() {
       const p = await phone("Ada", "iPhone SE", "?season=winter"); await p.hello(); await p.tap('[data-kind="bingo"]'); await p.shot("bingo-setup"); await p.tap('#place [data-v="2"]'); await p.tap("#start"); await p.waitForSelector(".bingo");
       assert.equal(new Set((await games(p))[0].cards.map((c) => c.t)).size, 9); for (const i of [0, 4, 8]) await p.locator(`.bingo [data-i="${i}"]`).tap(); assert.equal(await p.locator(".bingo .win").count(), 3); await p.shot("bingo"); await p.wide("bingo");

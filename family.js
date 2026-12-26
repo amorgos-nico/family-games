@@ -118,6 +118,7 @@ const FAMILY = {
     },
   },
   own: { title: "Our crossword", screen: "own" },
+  mystery: { title: "Murder mystery", link: "mystery/" },
   bingo: {
     title: "Walking bingo", min: 1, max: 1, levels: ["Countryside", "Town", "Seaside"], ask: "Where are you walking?",
     what: "Tap what you see on the way. Everyone opens it on their own phone and gets a different card. The first with three in a row calls bingo!",
