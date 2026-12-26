@@ -39,11 +39,12 @@ function keep(p) {
   return x.id;
 }
 async function claude(action, body = {}) {
+  const code = store.get("code", "");
   let res;
-  try { res = await fetch(AI, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, code: store.get("code", ""), ...body }) }); }
+  try { res = await fetch(AI, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, code, ...body }) }); }
   catch { throw new Error("I can't reach the puzzle writer. Try a ready-made theme."); }
   const d = await res.json().catch(() => ({}));
-  if (d.code === true) store.set("code", "");
+  if (d.code === true && store.get("code", "") === code) store.set("code", "");
   if (!res.ok) throw new Error(d.error || "The puzzle writer isn't answering. Try a ready-made theme.");
   return d;
 }
@@ -52,7 +53,7 @@ function withCode(work) {
   if (store.get("code", "")) return work();
   ask(`<h2>Family code</h2><p>Type it once, so only the family can ask Claude.</p><input type="text" id="famcode" aria-label="Family code" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><button class="btn" value="yes">OK</button><button class="btn light" value="no">Cancel</button>`, async (d) => {
     const c = $("#famcode", d).value.trim(); if (!c) return;
-    store.set("code", c);
+    store.set("code", readFamily(c) || c);
     try { await claude("check"); } catch (e) { store.set("code", ""); return toast(e.message); }
     work();
   });
@@ -135,7 +136,7 @@ screens.home = () => {
   const draw = () => {
     app.innerHTML = `${scene()}<div class="pad on-field"><h1>${window.HELLO}, ${esc(me)}!</h1>
       ${games.length ? `<div class="games">${games.slice(0, 4).map((g) => `<div class="open"><div><b>${esc(titleOf(g))}</b><small>${esc(g.players.length > 1 ? list(g.players) : g.chal ? `Challenge from ${g.chal.name}` : "On your own")}</small></div><button class="btn gold" data-game="${g.id}">Carry on</button><button class="x" data-remove="${g.id}" aria-label="Remove this game">×</button></div>`).join("")}</div>` : ""}
-      ${[["Puzzles", PUZZLES], ["Family games", Object.keys(FAMILY)]].map(([t, ks]) => `<h2>${t}</h2><div class="tiles">${ks.map((k) => `<button class="tile" data-kind="${k}">${icons[k]}<span class="big">${NAMES[k]}</span></button>`).join("")}</div>`).join("")}
+      ${[["Puzzles", PUZZLES], ["Family games", Object.keys(FAMILY).filter((k) => !FAMILY[k].live)], ["Play with Claude", Object.keys(FAMILY).filter((k) => FAMILY[k].live)]].filter(([, ks]) => ks.length).map(([t, ks]) => `<h2>${t}</h2><div class="tiles">${ks.map((k) => `<button class="tile" data-kind="${k}">${icons[k] ?? FAMILY[k].icon}<span class="big">${NAMES[k]}</span></button>`).join("")}</div>`).join("")}
       <div class="foot"><button data-to="photos">${inAlbum() ? "Family photos" : "My photos"}</button><button data-to="scores">Scores</button><button data-more>More</button></div></div>`;
   };
   draw();
@@ -183,7 +184,7 @@ screens.setup = ({ kind, pack: fixed }) => {
     ${fam?.counts ? `<h2>${fam.ask}</h2><div class="pick four" id="count">${fam.counts.map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div>` : ""}
     ${kind === "sudoku" ? `<h2>How hard?</h2><div class="pick" id="level">${LEVELS.map(([n, t], i) => `<button data-v="${i}"><span>${n}</span><small>${t}</small></button>`).join("")}</div>` : ""}
     ${kind === "crossword" && !fixed ? `${AI ? `<h2>What should it be about?</h2><input type="text" id="topic" maxlength="80" placeholder="Any topic you like" aria-label="Topic" enterkeyhint="go"><button class="btn gold" id="write">Write my puzzle</button><p class="note">Claude, an AI, writes a brand new puzzle for you. That takes about half a minute.</p><h2>Or pick a theme</h2>` : `<h2>Pick a theme</h2>`}<button class="btn ${AI ? "light" : "gold"}" data-pack="surprise">Surprise me</button><div class="pick two" id="packs">${[...(AI ? mine.filter((m) => !m.own) : []), ...packs].map((p) => `<button data-pack="${p.id}">${esc(p.title)}${done.includes(p.id) ? "<small>Played</small>" : ""}</button>`).join("")}</div>` : `<button class="btn gold" id="start">Start</button>`}
-    <p class="note">${fam ? fam.need ? inAlbum() ? "Photos you add are shared with the family. What you type with them stays on this phone." : "Your photos stay on this phone." : fam.levels ? "" : "What you answer stays on this phone and is gone when the game is finished." : "Is someone far away? Finish a game and send them the same one as a challenge."}</p></div>`;
+    <p class="note">${fam?.note ? fam.note : fam ? fam.need ? inAlbum() ? "Photos you add are shared with the family. What you type with them stays on this phone." : "Your photos stay on this phone." : fam.levels ? "" : "What you answer stays on this phone and is gone when the game is finished." : "Is someone far away? Finish a game and send them the same one as a challenge."}</p></div>`;
   const press = (id, v) => $$(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(v)));
   const drawPeople = () => {
     $("#who").hidden = mode === "solo" || fam?.max === 1;
@@ -360,7 +361,7 @@ const keyboard = (enter) => `<div class="keys">${ROWS.map((r, i) => `<div>${i ==
 screens.game = ({ id }) => {
   const g = games.find((x) => x.id === id);
   if (!g) return home();
-  const ui = { wordle, crossword, sudoku, memory, quiz, know, baby: quiz, where, timeline, bingo }[g.kind](g);
+  const ui = ({ wordle, crossword, sudoku, memory, quiz, know, baby: quiz, where, timeline, bingo }[g.kind] ?? FAMILY[g.kind].play)(g);
   ui.draw();
   const onKey = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !ui.key || $("#dialog").open) return;

@@ -1,11 +1,12 @@
 // Three games with Claude, an AI, as a fellow player. They only appear when config.js has an address in LIVE_URL.
 const LIVE = window.LIVE_URL || "";
 async function live(action, body) {
+  const code = store.get("code", "");
   let res;
-  try { res = await fetch(LIVE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, code: store.get("code", ""), ...body }) }); }
+  try { res = await fetch(LIVE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, code, ...body }) }); }
   catch { throw new Error("I can't reach Claude. Are you online?"); }
   const d = await res.json().catch(() => ({}));
-  if (d.code === true) store.set("code", "");
+  if (d.code === true && store.get("code", "") === code) store.set("code", "");
   if (!res.ok) throw new Error(d.error || "Claude isn't answering right now. Please try again.");
   return d;
 }
