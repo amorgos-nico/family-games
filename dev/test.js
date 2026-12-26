@@ -1,0 +1,84 @@
+// Plays every game in a browser: node dev/test.js (needs Playwright)
+const { chromium, devices } = require("playwright"), http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
+const root = path.join(__dirname, ".."), shots = path.join(__dirname, "shots"); fs.mkdirSync(shots, { recursive: true });
+const type = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png" };
+const srv = http.createServer((q, s) => { const f = path.join(root, q.url.split(/[?#]/)[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { "Content-Type": type[path.extname(f)] || "text/plain" }); s.end(fs.readFileSync(f)); });
+const U = "http://localhost:8099/";
+const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games") || "[]"));
+(async () => {
+  await new Promise((r) => srv.listen(8099, r));
+  const b = await chromium.launch(), errors = [];
+  const phone = async (name, dev, q = "") => {
+    const c = await b.newContext({ ...devices[dev], defaultBrowserType: undefined }), p = await c.newPage();
+    await p.route(/fonts\.g/, (r) => r.abort());
+    p.on("pageerror", (e) => errors.push(name + ": " + e.message));
+    await p.addInitScript(() => { navigator.share = async (d) => { window.shared = d; }; });
+    await p.goto(U + q);
+    p.shot = (n) => p.screenshot({ path: `${shots}/${n}.png` });
+    p.wide = async (n) => { const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert(w[0] <= w[1], n + " wider than screen " + w); };
+    p.hello = async () => { await p.fill("#name", name); await p.click("form button"); };
+    return p;
+  };
+  const type = async (p, w) => { for (const l of w) await p.tap(`.keys [data-key="${l}"]`); };
+  const solveWord = async (p) => { const g = (await games(p))[0]; await type(p, g.answer); await p.tap('[data-key="Enter"]'); };
+  const jobs = {
+    async wordleChallenge() {
+      const a = await phone("Ada", "iPhone 13"); await a.shot("hello"); await a.hello(); await a.shot("home"); await a.wide("home");
+      await a.tap('[data-kind="wordle"]'); await a.tap("#start");
+      await type(a, "QQQQQ"); await a.tap('[data-key="Enter"]'); await a.waitForSelector("#toast.on"); assert.equal((await games(a))[0].boards[0].length, 0);
+      for (let i = 0; i < 5; i++) await a.tap('[data-key="Backspace"]');
+      const other = (await games(a))[0].answer === "CRANE" ? "SLATE" : "CRANE"; await type(a, other); await a.tap('[data-key="Enter"]'); await a.waitForTimeout(100); await a.shot("wordle"); await a.wide("wordle");
+      await a.reload(); await a.tap("[data-game]"); assert.equal(await a.locator(".board i.g,.board i.y,.board i.n").count(), 5);
+      await solveWord(a); await a.waitForSelector("#send"); await a.shot("wordle-end"); await a.tap("#send"); const link = (await a.evaluate(() => shared)).url;
+      const c = await phone("Ben", "Pixel 7", link.slice(U.length)); await c.hello(); assert.match(await c.innerText("h1"), /Ada challenges you/); await c.shot("challenge"); await c.tap("#play");
+      await solveWord(c); await c.waitForSelector("#send"); assert.match(await c.innerText(".end h1"), /You beat Ada/); await c.tap("#send"); const back = (await c.evaluate(() => shared)).url;
+      await a.goto("about:blank"); await a.goto(back); assert.match(await a.innerText("h1"), /Ben beat you/); await a.goto("about:blank"); await a.goto(back);
+      assert.equal(await a.evaluate(() => JSON.parse(localStorage["fg.scores"]).length), 3);
+      await a.tap("[data-back]"); await a.tap('[data-to="scores"]'); await a.shot("scores"); await a.wide("scores");
+      await a.goto("about:blank"); await a.goto(U + "#play=abcdefghijklmnop"); await a.waitForSelector("#toast.on");
+    },
+    async wordlePass() {
+      const p = await phone("Ada", "iPhone SE"); await p.hello(); await p.tap('[data-kind="wordle"]'); await p.tap('[data-v="turns"]'); await p.tap("#start"); await p.waitForSelector("#toast.on");
+      await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.shot("setup"); await p.wide("setup"); await p.tap("#start"); await p.shot("wordle-small"); await solveWord(p);
+      await p.waitForSelector(".pass"); await p.shot("pass"); await p.tap(".pass button"); await solveWord(p); await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Ada and Ben share the win/);
+    },
+    async crosswordSolo() {
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-kind="crossword"]'); await p.shot("themes"); await p.wide("themes"); await p.tap('[data-pack="christmas-time"]');
+      const g = (await games(p))[0], cells = [...g.p.solution].map((c, i) => [i, c]).filter((x) => x[1] !== ".");
+      const w = g.p.words[0]; await type(p, "Q"); await p.tap('[data-tool="check"]'); assert.equal(await p.locator(".cross .wrong").count(), g.p.solution[w.r * g.p.w + w.c] === "Q" ? 0 : 1);
+      await p.tap('[data-tool="hint"]'); assert((await p.innerText("#clue")).includes(w.hint)); await p.shot("crossword"); await p.wide("crossword");
+      const fits = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight); console.log("crossword overflow iPhone 13:", fits);
+      const [i0] = cells.at(-1); await p.locator(`[data-i="${i0}"]`).click(); await p.tap('[data-tool="letter"]');
+      for (const [i, c] of cells) { if (i === i0) continue; await p.locator(`[data-i="${i}"]`).click(); await p.locator(`.keys [data-key="${c}"]`).click(); }
+      await p.waitForSelector("#send"); await p.shot("crossword-end"); await p.tap("#send"); const link = (await p.evaluate(() => shared)).url;
+      const c = await phone("Ben", "Pixel 7", link.slice(U.length)); await c.hello(); await c.tap("#play"); assert.equal((await games(c))[0].p.solution, g.p.solution); await c.shot("crossword-pixel");
+    },
+    async crosswordTurns() {
+      const p = await phone("Ada", "iPhone SE"); await p.hello(); await p.tap('[data-kind="crossword"]'); await p.tap('[data-v="turns"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap('[data-pack="surprise"]');
+      const g = (await games(p))[0]; let n = 0;
+      while (!(await p.locator(".end").count()) && n++ < 60) {
+        const now = (await games(p))[0]; if (!now) break;
+        const w = g.p.words.find((w) => Array.from({ length: w.len }, (_, i) => (w.r + (w.dir === "d" ? i : 0)) * g.p.w + w.c + (w.dir === "a" ? i : 0)).some((i) => now.fill[i] === " "));
+        const cs = Array.from({ length: w.len }, (_, i) => (w.r + (w.dir === "d" ? i : 0)) * g.p.w + w.c + (w.dir === "a" ? i : 0)), todo = cs.filter((i) => now.fill[i] === " ");
+        await p.locator(`[data-i="${todo[0]}"]`).click(); if (!(await p.innerText("#clue")).includes(`${w.n} ${w.dir === "a" ? "across" : "down"}`)) await p.locator(`[data-i="${todo[0]}"]`).click();
+        const wrong = n === 1; for (const i of todo) await p.locator(`.keys [data-key="${wrong ? "X" : g.p.solution[i]}"]`).click();
+        if (n === 2) await p.shot("crossword-turns"); await p.locator('[data-tool="done"]').click();
+        if (wrong) assert.deepEqual((await games(p))[0].points, [0, 0]);
+      }
+      await p.waitForSelector(".end"); await p.shot("crossword-turns-end");
+    },
+    async memory() {
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-to="photos"]');
+      const jpg = await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "teal"; x.fillRect(0, 0, 900, 600); return c.toDataURL("image/jpeg").split(",")[1]; });
+      await p.setInputFiles("#file", ["1", "2"].map((n) => ({ name: n + ".jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpg, "base64") }))); await p.waitForFunction(() => document.querySelectorAll(".album img").length === 2); await p.shot("photos");
+      await p.tap("[data-back]"); await p.tap('[data-kind="memory"]'); await p.tap('[data-v="turns"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap("#start"); await p.waitForSelector(".card");
+      const g = (await games(p))[0]; assert.equal(g.cards.filter((c) => c[0] === "p").length, 4);
+      const j = g.cards.findIndex((c) => c !== g.cards[0]); await p.locator(".card").nth(0).tap(); await p.locator(".card").nth(j).tap(); await p.waitForTimeout(300); await p.shot("memory"); await p.waitForFunction(() => document.querySelector(".turn").textContent.startsWith("Ben"), null, { timeout: 4000 });
+      for (const f of new Set(g.cards)) for (let i = 0; i < g.cards.length; i++) if (g.cards[i] === f) await p.locator(".card").nth(i).tap();
+      await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Ben wins/); await p.shot("memory-end"); await p.wide("memory");
+    },
+    async seasons() { for (const s of ["winter", "spring", "summer", "autumn"]) { const p = await phone("Ada", "iPhone 13", "?season=" + s); await p.hello(); await p.shot("home-" + s); await p.context().close(); } },
+  };
+  const out = await Promise.allSettled(Object.entries(jobs).map(async ([n, f]) => { try { await f(); console.log("ok  ", n); } catch (e) { console.log("FAIL", n, e.message.slice(0, 600)); throw e; } }));
+  console.log("page errors:", errors); await b.close(); srv.close(); process.exit(out.some((o) => o.status === "rejected") || errors.length ? 1 : 0);
+})();
