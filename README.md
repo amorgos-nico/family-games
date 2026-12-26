@@ -22,3 +22,7 @@ Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no accounts
 ## Optional puzzle writer
 
 `server/` holds a small function that asks Claude for a crossword about any topic. It is switched off: `config.js` has no address, so the page makes no calls to it. The AI key belongs in the secrets of that server, never in this repository. `dev/ai-test.mjs` tests it with a stand-in for Claude.
+
+## Optional games with Claude
+
+`live.js`, `live.css` and `server/functions/games` hold three games in which Claude plays along: a photo hunt, draw and guess, and a story. They are switched off and hidden while `LIVE_URL` in `config.js` is empty. `dev/live-test.mjs` plays them with a stand-in for Claude.
