@@ -1,12 +1,12 @@
 // Tests the puzzle writer with a stand-in for Claude. DB=postgres://... node dev/ai-test.mjs
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { createRequire } from "node:module"; import postgres from "postgres";
-import { makeHandler } from "../server/functions/puzzle/handler.ts";
+import { makeHandler } from "../supabase/functions/puzzle/handler.ts";
 const { chromium, devices } = createRequire(import.meta.url)("playwright"), root = path.join(import.meta.dirname, "..");
 const lines = fs.readFileSync(root + "/packs.js", "utf8").match(/"Animals": `([^`]+)`/)[1].split("\n").map((l) => { const [word, clue, hint] = l.split("|"); return { word: word.toLowerCase(), clue, hint }; });
 const seen = []; let reply = null;
 const ai = { beta: { messages: { create: async (r) => { seen.push(r); await new Promise((x) => setTimeout(x, 300)); return reply ?? { stop_reason: "end_turn", content: [{ type: "text", text: r.output_config.format ? JSON.stringify({ suitable: true, title: "Creature Comforts", entries: [...lines, { word: "leak", clue: "a leak", hint: "" }] }) : "Think of a very large creature. It never forgets, they say." }] }; } } } };
 const sql = postgres(process.env.DB, { prepare: false, max: 3 }), h = makeHandler(sql, ai);
-await sql.unsafe(fs.readFileSync(root + "/server/migrations/0001_init.sql", "utf8"));
+await sql.unsafe(fs.readFileSync(root + "/supabase/migrations/20261226150001_init.sql", "utf8"));
 const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("family:testcode1")))].map((b) => b.toString(16).padStart(2, "0")).join("");
 await sql`insert into settings values ('family_code', ${digest})`;
 const call = async (b) => { const r = await h(new Request("http://x", { method: "POST", body: JSON.stringify(b) })); return [r.status, await r.json()]; };

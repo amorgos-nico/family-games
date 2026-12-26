@@ -1,0 +1,18 @@
+# Read by the GitHub integration of Supabase: a push to main applies new migrations and deploys these functions.
+project_id = "family-games"
+
+[db]
+major_version = 17
+
+# The functions check the family code themselves, so they take requests without a Supabase login.
+[functions.album]
+verify_jwt = false
+entrypoint = "./functions/album/index.ts"
+
+[functions.puzzle]
+verify_jwt = false
+entrypoint = "./functions/puzzle/index.ts"
+
+[functions.games]
+verify_jwt = false
+entrypoint = "./functions/games/index.ts"

@@ -1,9 +1,9 @@
 // Tests the shared album with a real, empty Postgres. DB=postgres://... node dev/album-test.mjs
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { createRequire } from "node:module"; import postgres from "postgres";
-import { makeAlbum } from "../server/functions/album/handler.ts";
+import { makeAlbum } from "../supabase/functions/album/handler.ts";
 const { chromium, devices } = createRequire(import.meta.url)("playwright"), root = path.join(import.meta.dirname, ".."), shots = path.join(import.meta.dirname, "shots"); fs.mkdirSync(shots, { recursive: true });
 const sql = postgres(process.env.DB, { prepare: false, max: 4, onnotice() {} }), h = makeAlbum(sql);
-for (const f of ["0001_init", "0002_album"]) await sql.unsafe(fs.readFileSync(`${root}/server/migrations/${f}.sql`, "utf8"));
+for (const f of ["20261226150001_init", "20261226150002_album"]) await sql.unsafe(fs.readFileSync(`${root}/supabase/migrations/${f}.sql`, "utf8"));
 const CODE = "tiger-maple-stone-cloud-ember-royal", setCode = async (c) => { const d = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("family:" + c.replace(/-/g, ""))))].map((b) => b.toString(16).padStart(2, "0")).join(""); await sql`insert into settings values ('family_code', ${d}) on conflict (key) do update set value = excluded.value`; };
 await setCode(CODE);
 const call = async (b) => { const r = await h(new Request("http://x", { method: "POST", body: JSON.stringify(b) })); return [r.status, await r.json()]; };

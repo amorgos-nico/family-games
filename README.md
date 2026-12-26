@@ -11,18 +11,22 @@ Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no accounts
 
 ## Optional shared album
 
-`server/functions/album` keeps small square copies of family photos, so that everyone can play with them. It is off while `ALBUM_URL` in `config.js` is empty.
+`supabase/functions/album` keeps small square copies of family photos, so that everyone can play with them. It is off while `ALBUM_URL` in `config.js` is empty.
 
 - A phone joins with a family link: the address of the game with `#family=` and the family code. The part after `#` is not sent to the web host. The code can also be pasted under Photos.
-- The code is the only lock, so make it long and random (at least 16 letters and digits; 60 bits of chance or more). The database holds only `sha256("family:" + code)`, lower case without spaces or dashes, in `settings` under `family_code`. Changing it shuts out every phone until it gets the new link.
+- The code is the only lock, so make it long and random (at least 16 letters and digits; 60 bits of chance or more). The database holds only `sha256("family:" + code)`, lower case without spaces or dashes, in `settings` under `family_code`; the newest `*_family_code.sql` migration sets it. That fingerprint may be public because the code is too random to guess, the code itself never. Changing it shuts out every phone until it gets the new link.
 - Every phone keeps its own copy, so games work when the server is asleep. Anyone in the family can remove a photo; it goes from the server at once, and from other phones when they next open the game.
 - Who, where and when stay on the phone where they were typed.
 - `dev/album-test.mjs` tests the server and two phones together, with a real Postgres.
 
 ## Optional puzzle writer
 
-`server/` holds a small function that asks Claude for a crossword about any topic. It is switched off: `config.js` has no address, so the page makes no calls to it. The AI key belongs in the secrets of that server, never in this repository. `dev/ai-test.mjs` tests it with a stand-in for Claude.
+`supabase/functions/puzzle` holds a small function that asks Claude for a crossword about any topic. It is switched off: `config.js` has no address, so the page makes no calls to it. The AI key belongs in the secrets of that server, never in this repository. `dev/ai-test.mjs` tests it with a stand-in for Claude.
 
 ## Optional games with Claude
 
-`live.js`, `live.css` and `server/functions/games` hold three games in which Claude plays along: a photo hunt, draw and guess, and a story. They are switched off and hidden while `LIVE_URL` in `config.js` is empty. `dev/live-test.mjs` plays them with a stand-in for Claude.
+`live.js`, `live.css` and `supabase/functions/games` hold three games in which Claude plays along: a photo hunt, draw and guess, and a story. They are switched off and hidden while `LIVE_URL` in `config.js` is empty. `dev/live-test.mjs` plays them with a stand-in for Claude.
+
+## Putting the server online
+
+The GitHub integration of Supabase (working directory `.`, production branch `main`, deploy to production on, automatic branching off) applies new files in `supabase/migrations` and deploys the functions named in `supabase/config.toml` at every push to `main`. Never change a migration that has been applied; add a new one.

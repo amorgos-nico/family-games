@@ -1,6 +1,6 @@
 // Plays the games with Claude, with a stand-in for Claude. DB=postgres://... node dev/live-test.mjs
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { createRequire } from "node:module"; import postgres from "postgres";
-import { makeHandler as puzzle } from "../server/functions/puzzle/handler.ts"; import { makeHandler } from "../server/functions/games/handler.ts";
+import { makeHandler as puzzle } from "../supabase/functions/puzzle/handler.ts"; import { makeHandler } from "../supabase/functions/games/handler.ts";
 const { chromium, devices } = createRequire(import.meta.url)("playwright"), root = path.join(import.meta.dirname, "..");
 const seen = []; let hunts = 0; let reply = null, fail = false, secret = null;
 const ai = { beta: { messages: { create: async (r) => {
@@ -10,7 +10,7 @@ const ai = { beta: { messages: { create: async (r) => {
   return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(out) }] };
 } } } };
 const sql = postgres(process.env.DB, { prepare: false, max: 3 }), h = makeHandler(sql, ai), hp = puzzle(sql, ai);
-await sql.unsafe(fs.readFileSync(root + "/server/migrations/0001_init.sql", "utf8"));
+await sql.unsafe(fs.readFileSync(root + "/supabase/migrations/20261226150001_init.sql", "utf8"));
 const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("family:testcode1")))].map((b) => b.toString(16).padStart(2, "0")).join("");
 await sql`insert into settings values ('family_code', ${digest})`;
 const call = async (b, code = "testcode1") => { const r = await h(new Request("http://x", { method: "POST", body: JSON.stringify({ code, ...b }) })); return [r.status, await r.json()]; };
