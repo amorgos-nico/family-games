@@ -55,13 +55,36 @@ try {
   const bad2 = [{ role: "nobody", name: "X" }, { role: "crown", name: 5 }, { role: "crown", name: "x".repeat(41) }, { role: "crown", name: "X", face: "iVBORw0KGgo=" }, { role: "crown", name: "X", face: "/9j/" + "A".repeat(80_000) }];
   for (const x of bad2) assert.equal((await call({ ...ok, action: "cast-save", ...x }))[0], 400);
   await a.tap("[data-back]"); await a.tap('[data-kind="park"]'); await a.tap("#whois"); await a.fill("#famname", "Tester"); await a.fill('[data-name="0"]', "Ada"); await a.fill('[data-name="5"]', "Zoë");
-  await a.tap('[data-face="0"]'); await a.waitForSelector(".crop"); await a.shot("park-choose"); await a.setInputFiles(".crop input[type=file]", await pics(a, "tomato")); await a.waitForSelector(".frame canvas"); await a.waitForTimeout(200); await a.shot("park-crop"); await a.tap("#use"); await a.waitForSelector("#car-0 image", { state: "attached" }); await a.shot("park-cast"); await a.tap("#ready"); await a.waitForSelector("#duel"); await a.shot("park-hub");
+  await a.tap('[data-face="0"]'); await a.waitForSelector(".crop"); await a.shot("park-choose"); await a.setInputFiles(".crop input[type=file] >> nth=1", await pics(a, "tomato")); await a.waitForSelector(".frame canvas"); await a.waitForTimeout(200); await a.shot("park-crop"); await a.tap("#use"); await a.waitForSelector("#car-0 image", { state: "attached" }); await a.shot("park-cast"); await a.tap("#ready"); await a.waitForSelector("#duel"); await a.shot("park-hub");
   assert.deepEqual((await sql`select role, name, face is not null as f from park_cast order by role`).map((r) => [r.role, r.name, r.f]), [["balloons", "Zoë", false], ["crown", "Ada", true], ["family", "Tester", false]]);
   await c.tap("[data-back]"); await c.tap('[data-kind="park"]'); await c.waitForSelector("#car-0 image", { state: "attached" }); await c.waitForFunction(() => document.querySelector(".bar h2").textContent === "Tester Park");
   await c.tap("#whois"); await c.fill('[data-name="0"]', "Adah"); await c.tap("#ready"); await c.waitForSelector("#duel"); assert.deepEqual((await sql`select name, length(face) > 500 as f from park_cast where role = 'crown'`)[0], { name: "Adah", f: true });
   await a.reload(); await a.waitForFunction(() => cast.crown.name === "Adah"); assert.equal(await a.evaluate(() => Object.values(cast).some((x) => x.todo)), false);
   assert.equal((await sql`select relrowsecurity as r from pg_class where relname = 'park_cast'`)[0].r, true);
-  await a.tap('[data-to="photos"]'); await c.tap("[data-back]"); await c.tap('[data-to="photos"]'); await count(c, 2);
+  // The server: a face only replaces the one that phone knew, a name leaves the face alone, sending twice is fine
+  const J = (x) => "/9j/" + x.repeat(4), save = (o) => call({ ...ok, action: "cast-save", role: "race", ...o }), race = async () => (await call({ ...ok, action: "cast" }))[1].cast.find((x) => x.role === "race");
+  const both = await Promise.all([save({ face: J("AAAA"), was: null }), save({ face: J("BBBB"), was: null })]); assert.deepEqual(both.map((r) => r[0]).sort(), [200, 409]); const won = await race();
+  assert.equal((await save({ face: won.face, was: null }))[0], 200); await save({ name: "Cas" }); assert.equal((await race()).face, won.face); await save({ name: "Cas", face: null }); assert.equal((await race()).face, won.face);
+  assert.equal((await save({ face: J("CCCC"), was: won.v }))[0], 200); assert.equal((await save({ face: null, was: won.v }))[0], 409); assert.equal((await race()).name, "Cas"); assert.equal((await save({}))[0], 400);
+  await sql`delete from park_cast where role in ('race', 'mischief', 'dinner')`;
+  // Two people make their own photo at the same moment; then two phones do the same person
+  const snap = async (p, colour, sel = "#cam") => { await p.setInputFiles(sel, await pics(p, colour)); await p.waitForSelector(".frame canvas"); await p.waitForTimeout(150); };
+  for (const p of [a, c]) { await p.goto("about:blank"); await p.goto(U); await p.tap('[data-kind="park"]'); await p.waitForSelector("#selfie"); }
+  await c.shot("me-invite"); await c.tap("#selfie"); await c.waitForSelector("[data-me]"); await c.shot("me-who"); await c.tap('[data-me="1"]'); await c.shot("me-photo"); await snap(c, "navy");
+  await a.tap("#selfie"); await a.waitForSelector("[data-me], #snap"); if (await a.$("#notme")) await a.tap("#notme"); await a.tap('[data-me="2"]'); await snap(a, "gold", "#lib"); await Promise.all([a.tap("#use"), c.tap("#use")]);
+  for (const p of [a, c]) await p.waitForFunction(() => cast.mischief?.v && cast.dinner?.v).catch(async () => { await p.evaluate(() => syncCast()); await p.waitForFunction(() => cast.mischief?.v && cast.dinner?.v); });
+  assert.deepEqual((await sql`select role, name from park_cast where role in ('mischief', 'dinner') and face is not null order by role`).map((r) => [r.role, r.name]), [["dinner", "Ada"], ["mischief", "Ben"]]); await c.shot("me-done");
+  await c.tap("#skip"); await c.waitForSelector(".me"); await c.shot("me-hub"); assert.equal(await c.evaluate(() => !!avatar("Ben") && !!avatar("Ada") && !avatar("Nobody")), true); await c.tap("[data-back]"); await c.waitForSelector("h1 .ava"); await c.shot("me-home");
+  await c.tap('[data-to="scores"]'); await c.waitForSelector("td .ava"); await c.shot("me-scores"); await c.tap("[data-back]");
+  // Ada fills in the joker while Ben, who has not seen that yet, does so too: Ben is asked
+  await a.evaluate(() => go("parkcast")); await c.evaluate(() => go("parkcast")); await c.waitForTimeout(400); await a.waitForSelector(".cast"); const pickFor = async (p, i, colour) => { await p.tap(`[data-face="${i}"]`); await p.setInputFiles(".crop input[type=file] >> nth=0", await pics(p, colour)); await p.waitForSelector(".frame canvas"); await p.waitForTimeout(150); await p.tap("#use"); };
+  await pickFor(a, 3, "purple"); await a.waitForFunction(() => cast.chaos?.v); const first = (await sql`select md5(face) as v from park_cast where role = 'chaos'`)[0].v; await pickFor(c, 3, "orange"); await c.waitForSelector(".both"); await c.shot("me-clash"); assert.equal((await sql`select md5(face) as v from park_cast where role = 'chaos'`)[0].v, first);
+  await c.tap('dialog [value="no"]'); assert.equal(await c.evaluate(() => cast.chaos.v), first); assert.equal(await c.evaluate(() => Object.values(cast).some((x) => x.todo)), false);
+  // Replacing someone else's photo asks first; your own does not
+  await pickFor(c, 3, "orange"); await c.waitForFunction(() => /Replace the photo/.test(document.querySelector("dialog").textContent)); await c.tap('dialog [value="yes"]'); await c.waitForFunction((v) => cast.chaos.v && cast.chaos.v !== v && !cast.chaos.todo, first);
+  await c.evaluate(() => go("parkme")); await snap(c, "teal"); await c.tap("#use"); await c.waitForFunction(() => !cast.mischief.todo); assert.equal(await c.evaluate(() => document.querySelector("#dialog").open), false);
+  for (const p of [a, c]) { await p.goto("about:blank"); await p.goto(U); }
+  await a.tap('[data-to="photos"]'); await c.tap('[data-to="photos"]'); await count(c, 2);
 
   // The server sleeps: photos and games stay, a removal waits, an addition is sent later
   down = true; await c.reload(); await c.tap('[data-to="photos"]'); await count(c, 2); await c.setInputFiles("#file", await pics(c, "navy")); await count(c, 3); await c.waitForFunction(() => /Still to send: 1/.test(document.querySelector("#family").textContent)); await c.shot("album-asleep");

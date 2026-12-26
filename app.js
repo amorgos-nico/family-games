@@ -135,7 +135,7 @@ const icons = {
 
 screens.home = () => {
   const draw = () => {
-    app.innerHTML = `${scene()}<div class="pad on-field"><h1>${window.HELLO}, ${esc(me)}!</h1>
+    app.innerHTML = `${scene()}<div class="pad on-field"><h1>${avatar(me)}${window.HELLO}, ${esc(me)}!</h1>
       ${games.length ? `<div class="games">${games.slice(0, 4).map((g) => `<div class="open"><div><b>${esc(titleOf(g))}</b><small>${esc(g.players.length > 1 ? list(g.players) : g.chal ? `Challenge from ${g.chal.name}` : "On your own")}</small></div><button class="btn gold" data-game="${g.id}">Carry on</button><button class="x" data-remove="${g.id}" aria-label="Remove this game">×</button></div>`).join("")}</div>` : ""}
       ${[["Puzzles", PUZZLES], ["Family games", Object.keys(FAMILY).filter((k) => !FAMILY[k].live)], ["Play with Claude", Object.keys(FAMILY).filter((k) => FAMILY[k].live)]].filter(([, ks]) => ks.length).map(([t, ks]) => `<h2>${t}</h2><div class="tiles">${ks.map((k) => `<button class="tile" data-kind="${k}">${icons[k] ?? FAMILY[k].icon}<span class="big">${NAMES[k]}</span></button>`).join("")}</div>`).join("")}
       <div class="foot"><button data-to="photos">${inAlbum() ? "Family photos" : "My photos"}</button><button data-to="scores">Scores</button><button data-more>More</button></div></div>`;
@@ -171,6 +171,7 @@ function more() {
 screens.own = ownScreen;
 screens.park = parkScreen;
 screens.parkcast = castScreen;
+screens.parkme = meScreen;
 screens.setup = ({ kind, pack: fixed }) => {
   const fam = FAMILY[kind]; let count = fam?.count, place = 0;
   let mode = fam ? "turns" : "solo", pairs = 8, level = store.get("level", 0), chosen = [me];
@@ -193,7 +194,7 @@ screens.setup = ({ kind, pack: fixed }) => {
   const press = (id, v) => $$(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(v)));
   const drawPeople = () => {
     $("#who").hidden = mode === "solo" || fam?.max === 1;
-    $("#people").innerHTML = people.map((p) => `<button data-p="${esc(p)}" aria-pressed="${chosen.includes(p)}">${esc(p)}</button>`).join("");
+    $("#people").innerHTML = people.map((p) => `<button data-p="${esc(p)}" aria-pressed="${chosen.includes(p)}">${avatar(p)}${esc(p)}</button>`).join("");
   };
   press("mode", mode); press("pairs", pairs); press("level", level); press("count", count); press("place", place); drawPeople();
   if (fam?.counts) $("#count").onclick = (e) => { const b = e.target.closest("button"); if (b) press("count", count = +b.dataset.v); };
@@ -395,7 +396,7 @@ function ending(g, title) {
 // A full screen between two players, so nobody peeks.
 function passTo(name, text, done) {
   const d = document.createElement("div");
-  d.className = "pass"; d.innerHTML = `<h1>Pass the phone to ${esc(name)}</h1><p>${esc(text)}</p><button class="btn gold">I'm ${esc(name)}</button>`;
+  d.className = "pass"; d.innerHTML = `${avatar(name)}<h1>Pass the phone to ${esc(name)}</h1><p>${esc(text)}</p><button class="btn gold">I'm ${esc(name)}</button>`;
   app.append(d);
   $("button", d).onclick = () => { d.remove(); done(); };
 }
@@ -786,7 +787,7 @@ screens.scores = () => {
   const names = [...new Set([...people, ...scores.map((s) => s.name)])];
   const wins = (n) => scores.filter((s) => s.name === n && s.vs && s.won).length;
   const cell = (n, k) => { const t = scores.filter((s) => s.name === n && s.kind === k); return t.length ? `${t.filter((s) => s.won).length} of ${t.length}` : "0"; };
-  app.innerHTML = `${bar("Scores")}<div class="pad"><h2>Wins against each other</h2><table><tbody>${names.sort((a, b) => wins(b) - wins(a)).map((n) => `<tr><td>${esc(n)}</td><td class="big" style="font-size:26px;text-align:right">${wins(n)}</td></tr>`).join("")}</tbody></table>
+  app.innerHTML = `${bar("Scores")}<div class="pad"><h2>Wins against each other</h2><table><tbody>${names.sort((a, b) => wins(b) - wins(a)).map((n) => `<tr><td>${avatar(n)}${esc(n)}</td><td class="big" style="font-size:26px;text-align:right">${wins(n)}</td></tr>`).join("")}</tbody></table>
     <h2>Puzzles won</h2><table><thead><tr><th></th><th>Cross&shy;word</th><th>Sudoku</th><th>Wordle</th><th>Memory</th></tr></thead><tbody>${names.map((n) => `<tr><td>${esc(n)}</td>${PUZZLES.map((k) => `<td>${cell(n, k)}</td>`).join("")}</tr>`).join("")}</tbody></table>
     <h2>Latest games</h2><div class="recent">${scores.slice(0, 12).map((s) => `<p><b>${esc(s.name)}</b>, ${NAMES[s.kind]}: ${esc(s.detail)}${s.vs && s.won ? ". Won!" : ""}</p>`).join("") || `<p>No games finished yet.</p>`}</div><p class="note">These are the scores on this phone.</p></div>`;
 };

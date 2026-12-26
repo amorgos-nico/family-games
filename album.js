@@ -12,7 +12,7 @@ async function album(action, body = {}) {
   catch { throw new Error("I can't reach the family album. Your photos are safe on this phone."); }
   const d = await res.json().catch(() => ({}));
   if (d.code === true && store.get("code", "") === code) store.set("code", "");
-  if (!res.ok) throw new Error(d.error || "The family album isn't answering. Your photos are safe on this phone.");
+  if (!res.ok) throw Object.assign(new Error(d.error || "The family album isn't answering. Your photos are safe on this phone."), { taken: d.taken === true });
   return d;
 }
 

@@ -40,14 +40,21 @@ export function makeAlbum(sql: Any) {
           });
           return json({ ok: true });
         }
-        // The drivers of the car park game: a name and a small face each. The last change wins.
-        case "cast": return json({ cast: (await sql`select role, name, translate(encode(face, 'base64'), E'\n', '') as face from park_cast order by role`).map((r: Any) => ({ role: r.role, name: r.name, face: r.face })) });
+        // The drivers of the car park game: a name and a small face each. `v` marks which face it is.
+        case "cast": return json({ cast: (await sql`select role, name, translate(encode(face, 'base64'), E'\n', '') as face, md5(face) as v from park_cast order by role`).map((r: Any) => ({ role: r.role, name: r.name, face: r.face, v: r.v })) });
         case "cast-save": {
-          const face = b.face ?? null;
-          if (!ROLES.includes(b.role) || typeof b.name !== "string" || b.name.length > 40) throw new Oops("Unknown request.");
-          if (face !== null && (typeof face !== "string" || face.length > MAX_FACE || face.length % 4 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(face))) throw new Oops("I can't use that photo.");
-          await sql`insert into park_cast (role, name, face) values (${b.role}, ${b.name}, decode(${face}::text, 'base64')) on conflict (role) do update set name = excluded.name, face = excluded.face, at = now()`;
-          return json({ ok: true });
+          // Only what is sent changes, so one phone can set a name while another sets the face.
+          const { role, name, face } = b;
+          if (!ROLES.includes(role) || (name === undefined && face === undefined) || (name !== undefined && (typeof name !== "string" || name.length > 40)) || !(b.was == null || typeof b.was === "string")) throw new Oops("Unknown request.");
+          if (face != null && (typeof face !== "string" || face.length > MAX_FACE || face.length % 4 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(face))) throw new Oops("I can't use that photo.");
+          await sql`insert into park_cast (role) values (${role}) on conflict (role) do nothing`;
+          // An app that was opened before `was` existed cannot take a face away.
+          if (face === undefined || (face === null && b.was === undefined)) { await sql`update park_cast set name = coalesce(${name ?? null}::text, name), at = now() where role = ${role}`; return json({ ok: true }); }
+          // With `was` (the face the phone knew, null for none) someone else's newer photo is not replaced. Sending the same face twice is fine.
+          const [row] = await sql`update park_cast set face = decode(${face}::text, 'base64'), name = coalesce(${name ?? null}::text, name), at = now() where role = ${role}
+            and (${b.was === undefined}::boolean or md5(face) is not distinct from ${b.was ?? null}::text or face is not distinct from decode(${face}::text, 'base64')) returning md5(face) as v`;
+          if (!row) return json({ error: "There is a newer photo already.", taken: true }, 409);
+          return json({ ok: true, v: row.v });
         }
         case "remove":
           if (!isId(b.id)) throw new Oops("Unknown request.");

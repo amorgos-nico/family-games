@@ -159,7 +159,8 @@ const JOKES = ["When is a car not a car? When it turns into a car park.", "What 
 let lastJoke = -1;
 const joke = () => { let i; do i = Math.floor(Math.random() * JOKES.length); while (i === lastJoke); return JOKES[lastJoke = i]; };
 
-// { family: {name}, crown: {name, face}, ... }; `todo` marks what still has to be sent to the family server.
+// { family: {name}, crown: {name, face, v}, ... }. `v` is the server's mark of the face this phone last saw.
+// `todo` says which of the two still has to be sent to the family server: {name, face}.
 let cast = {};
 const driver = (i) => cast[ROLES[i]?.id]?.name || ROLES[i].ask.replace("Cooks the best Christmas dinner", "The cook");
 const isFace = (f) => typeof f === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f);
@@ -175,33 +176,80 @@ function paintCast() {
   const t = $('[data-kind="park"] .big'); if (t) t.textContent = NAMES.park;
 }
 const car = (i) => `<svg viewBox="0 0 60 60" aria-hidden="true"><use href="#car-${i}"/></svg>`;
-function setCast(id, change) { const all = store.get("cast", {}) ?? {}; all[id] = { ...all[id], ...change, todo: Math.random() }; const ok = store.set("cast", all); paintCast(); return ok; }
+const pending = (x) => typeof x?.todo === "number" ? { name: x.todo, ...(x.face ? { face: x.todo } : {}) } : x?.todo ?? {};
+function setCast(id, change) {
+  const all = store.get("cast", {}) ?? {}, todo = { ...pending(all[id]) };
+  for (const k in change) todo[k] = Math.random();
+  all[id] = { ...all[id], ...change, todo }; const ok = store.set("cast", all); paintCast(); return ok;
+}
+// Who holds this phone: chosen once, or known because the name is the same.
+const myRole = () => { const i = ROLES.findIndex((r) => r.id === store.get("iam", "")); return i >= 0 ? i : ROLES.findIndex((r) => me && cast[r.id]?.name?.toLowerCase() === me.toLowerCase()); };
+// The small face next to a player's name, in every game.
+function avatar(name) {
+  const mine = name === me ? myRole() : -1, r = ROLES[mine >= 0 ? mine : ROLES.findIndex((r) => name && cast[r.id]?.name?.toLowerCase() === String(name).toLowerCase())];
+  return r && isFace(cast[r.id]?.face) ? `<img class="ava" alt="" src="${cast[r.id].face}">` : "";
+}
 
-let casting = null;
-const syncCast = () => casting ??= (async () => {
+let casting = null, recast = false;
+function syncCast() {
+  if (casting) { recast = true; return casting; } // something changed meanwhile: once more when this round is done
+  return casting = (async () => { do { recast = false; await syncCastOnce(); } while (recast); })().finally(() => { casting = null; });
+}
+async function syncCastOnce() {
   if (!inAlbum()) return;
-  let one; // one at a time, so a change made meanwhile goes along too
-  while (one = Object.entries(store.get("cast", {}) ?? {}).find(([, x]) => x.todo)) {
-    const [id, x] = one;
-    await album("cast-save", { role: id, name: x.name ?? "", face: x.face ? x.face.split(",")[1] : null });
-    const all = store.get("cast", {}); if (all[id]?.todo === x.todo) { delete all[id].todo; store.set("cast", all); }
+  let one; const clashes = []; // one at a time, so a change made meanwhile goes along too
+  while (one = Object.entries(store.get("cast", {}) ?? {}).find(([, x]) => Object.keys(pending(x)).length)) {
+    const [id, x] = one, sent = pending(x), body = { role: id };
+    if ("name" in sent) body.name = x.name ?? "";
+    // The server only takes a face if this phone knew the one that is there now, so nobody wipes out a new photo by accident.
+    if ("face" in sent) { body.face = x.face ? x.face.split(",")[1] : null; body.was = x.v ?? null; }
+    let v, lost = false;
+    try { ({ v } = await album("cast-save", body)); } catch (e) { if (!e.taken) throw e; lost = true; clashes.push({ id, face: x.face }); }
+    const all = store.get("cast", {}), y = all[id], left = { ...pending(y) };
+    if (lost) { if (left.face === sent.face) { delete left.face; y.face = null; } } // the name goes again on its own
+    else for (const k in sent) if (left[k] === sent[k]) delete left[k];
+    if (!lost && "face" in sent) y.v = v ?? null;
+    if (Object.keys(left).length) y.todo = left; else delete y.todo;
+    store.set("cast", all);
   }
   const got = (await album("cast")).cast; if (!Array.isArray(got)) return;
   const now = store.get("cast", {}) ?? {}, next = Object.fromEntries(Object.entries(now).filter(([, x]) => x.todo));
-  for (const x of got) if (!next[x.role] && (x.role === "family" || ROLES.some((r) => r.id === x.role))) next[x.role] = { name: tidy(x.name), face: x.face ? "data:image/jpeg;base64," + x.face : null };
-  const flat = (c) => JSON.stringify(["family", ...ROLES.map((r) => r.id)].map((k) => [c[k]?.name || "", c[k]?.face || ""]));
-  if (flat(now) !== flat(next)) { store.set("cast", next); paintCast(); dispatchEvent(new Event("cast")); }
-})().finally(() => { casting = null; });
+  for (const x of got) if (x.role === "family" || ROLES.some((r) => r.id === x.role)) {
+    const own = now[x.role], todo = pending(own), y = { name: tidy(x.name), face: x.face ? "data:image/jpeg;base64," + x.face : null, v: x.v ?? null };
+    if ("name" in todo) y.name = own.name;
+    if ("face" in todo) { y.face = own.face; y.v = own.v ?? null; }
+    if (own?.todo) y.todo = own.todo;
+    next[x.role] = y;
+  }
+  const flat = (c) => JSON.stringify(["family", ...ROLES.map((r) => r.id)].map((k) => [c[k]?.name || "", c[k]?.face || ""])), before = flat(cast);
+  store.set("cast", cast = next); if (flat(next) !== before) { paintCast(); dispatchEvent(new Event("cast")); }
+  if (clashes.length) askClash(clashes[0]);
+}
+// Someone else was just a little earlier with a photo of the same person.
+function askClash({ id, face }) {
+  const i = ROLES.findIndex((r) => r.id === id); if (i < 0 || !isFace(face) || $("#dialog").open) return;
+  ask(`<h2>${esc(driver(i))} already has a photo</h2><div class="both"><span><img alt="" src="${esc(cast[id]?.face ?? "")}">The one in the game</span><span><img alt="" src="${face}">Your new one</span></div><button class="btn" value="no">Keep the one in the game</button><button class="btn light" value="yes">Use the new one</button>`, () => { setCast(id, { face }); dispatchEvent(new Event("cast")); syncCast().catch(() => {}); });
+}
+// Puts a face in the car, after asking if that would replace a photo that is not known to be your own.
+function giveFace(i, face, done) {
+  const { id } = ROLES[i], own = store.get("iam", "") === id && store.get("selfie", false);
+  const save = () => { if (!setCast(id, { face })) toast("This phone has no room for that photo."); done(); syncCast().catch(() => {}); };
+  if (cast[id]?.face && !own) sure(face ? `Replace the photo of ${driver(i)} for everyone?` : `Remove the photo of ${driver(i)} for everyone?`, face ? "Replace it" : "Remove it", save); else save();
+}
 
 function parkScreen() {
   const draw = () => {
-    const p = store.get("park", { level: 1, stars: {} }), stars = Object.values(p.stars).reduce((a, b) => a + b, 0), faces = ROLES.filter((r) => cast[r.id]?.face).length;
+    const p = store.get("park", { level: 1, stars: {} }), stars = Object.values(p.stars).reduce((a, b) => a + b, 0), faces = ROLES.filter((r) => cast[r.id]?.face).length, m = myRole(), mine = m >= 0 && !!cast[ROLES[m].id]?.face;
     app.innerHTML = `${bar(NAMES.park, stars ? `★ ${stars}` : "")}<div class="pad"><div class="lot">${ROLES.map((_, i) => car(i)).join("")}</div>
-      ${faces < ROLES.length ? `<button class="btn gold" id="whois">${faces ? "Add the missing faces" : "Put your own faces in"}</button><p class="note">${inAlbum() ? "Only one person has to do this. Then everyone with the invitation sees the same faces." : "Pick a photo for every driver."}</p>` : ""}
+      ${mine ? `<div class="me">${car(m)}<div><b>That's you, ${esc(me)}!</b><button id="selfie">Change my photo</button></div></div>`
+        : store.get("later", false) ? `<button class="btn light" id="selfie">Add my photo</button>`
+        : `<div class="invite"><h2>${esc(me)}, take the wheel!</h2><p>Take a photo of yourself and drive along in the game.</p><button class="btn gold" id="selfie">Add my photo</button><button class="btn light" id="later">Not now</button></div>`}
       <button class="btn" id="level">Play level ${p.level}</button><button class="btn light" id="duel">Play against each other</button>
       <h2>How it works</h2><p>Slide a car to the one next to it. Three or more of the same driver in a row drive away. Get four or more and that driver leaves a bonus. Tap it to use it.</p>
       <div class="bonuses">${ROLES.map((r, i) => `<div><i>${r.icon}</i><span><b>${esc(cast[r.id]?.name ? `${cast[r.id].name}: ${r.bonus.toLowerCase().replace("christmas", "Christmas")}` : r.bonus)}</b><small>${r.does}</small></span></div>`).join("")}</div>
-      ${faces < ROLES.length ? "" : `<button class="btn light" id="whois">Change names and faces</button>`}</div>`;
+      <button class="btn light" id="whois">${faces < ROLES.length ? "Add names and faces for others" : "Change names and faces"}</button></div>`;
+    $("#selfie").onclick = () => go("parkme");
+    if ($("#later")) $("#later").onclick = () => { store.set("later", true); draw(); };
     $("#whois").onclick = () => go("parkcast");
     $("#level").onclick = () => begin({ kind: "park", count: p.level, seed: newSeed(), players: [me] }, false);
     $("#duel").onclick = () => go("setup", { kind: "park" });
@@ -212,27 +260,52 @@ function parkScreen() {
 
 function castScreen() {
   const draw = () => {
-    app.innerHTML = `${bar("Who is who?")}<div class="pad"><p>Pick a face and a name for every driver. ${inAlbum() ? "You do this once, for the whole family. Only people with the invitation can see it." : "Names and faces stay on this phone."}</p>
+    app.innerHTML = `${bar("Who is who?")}<div class="pad"><p>Pick a face and a name for every driver. ${inAlbum() ? "Handy for anyone without a phone. Only people with the invitation can see it." : "Names and faces stay on this phone."}</p>
       <label class="tag">Your family name<input type="text" id="famname" maxlength="16" autocomplete="off" value="${esc(cast.family?.name ?? "")}"></label>
       ${ROLES.map((r, i) => `<div class="cast"><button data-face="${i}" aria-label="Choose a face for: ${r.ask}">${car(i)}<span>${cast[r.id]?.face ? "Change" : "Photo"}</span></button><label class="tag"><span>${r.icon} ${r.ask}</span><input type="text" data-name="${i}" maxlength="16" autocomplete="off" placeholder="Name" value="${esc(cast[r.id]?.name ?? "")}"></label></div>`).join("")}
       <button class="btn gold" id="ready">Done</button></div>`;
     $("#famname").onchange = (e) => { setCast("family", { name: tidy(e.target.value) }); send(); };
     $$("[data-name]").forEach((b) => b.onchange = () => { setCast(ROLES[b.dataset.name].id, { name: tidy(b.value) }); send(); });
-    $$("[data-face]").forEach((b) => b.onclick = () => pickFace(+b.dataset.face, (face) => { if (!setCast(ROLES[b.dataset.face].id, { face })) toast("This phone has no room for that photo."); const y = scrollY; draw(); scrollTo(0, y); send(); }));
-    $("#ready").onclick = async () => { const b = $("#ready"); b.disabled = true; b.textContent = "Saving"; try { await syncCast(); await syncCast(); } catch (e) { toast("Saved on this phone. I'll share it with the family when there is a connection."); } go("park", {}, true); };
+    $$("[data-face]").forEach((b) => b.onclick = () => pickFace(+b.dataset.face, (face) => giveFace(+b.dataset.face, face, () => { const y = scrollY; draw(); scrollTo(0, y); })));
+    $("#ready").onclick = async () => { const b = $("#ready"); b.disabled = true; b.textContent = "Saving"; try { await syncCast(); } catch (e) { toast("Saved on this phone. I'll share it with the family when there is a connection."); } go("park", {}, true); };
   };
   const send = () => syncCast().catch(() => {});
   // A change from elsewhere waits while someone is typing here.
-  const fresh = () => { if (!app.contains(document.activeElement) || document.activeElement.tagName !== "INPUT") draw(); };
+  const fresh = () => { if ($(".crop")) return; if (!app.contains(document.activeElement) || document.activeElement.tagName !== "INPUT") draw(); };
   draw(); addEventListener("cast", fresh); leave = () => { removeEventListener("cast", fresh); $(".crop")?.remove(); };
   send();
 }
 
+// Everyone on their own phone: who am I, and a photo of myself.
+function meScreen() {
+  let asking = myRole() < 0;
+  const shared = inAlbum() ? "Everyone with the invitation will see it in the game." : "It stays on this phone.";
+  const draw = () => {
+    const m = myRole();
+    if (asking || m < 0) {
+      app.innerHTML = `${bar("My photo")}<div class="pad"><h1>Which one is you?</h1><div class="drivers">${ROLES.map((r, i) => `<button data-me="${i}">${car(i)}<b>${esc(cast[r.id]?.name || r.ask)}</b></button>`).join("")}</div><button class="btn light" id="skip">Not now</button></div>`;
+      $$("[data-me]").forEach((b) => b.onclick = () => { const { id } = ROLES[b.dataset.me]; if (store.get("iam", "") !== id) { store.set("iam", id); store.set("selfie", false); } if (!cast[id]?.name) { setCast(id, { name: me }); syncCast().catch(() => {}); } asking = false; draw(); scrollTo(0, 0); });
+    } else {
+      const has = !!cast[ROLES[m].id]?.face;
+      app.innerHTML = `${bar("My photo")}<div class="pad mine"><h1>${has ? "This is you!" : `Hello, ${esc(cast[ROLES[m].id]?.name || me)}!`}</h1><div class="big-car">${car(m)}</div><p>${has ? "Happy with it? You can always take a new one." : `Take a photo of yourself, or choose one you already have. ${shared}`}</p>
+        <button class="btn gold" id="snap">${has ? "Take a new photo" : "Take a photo"}</button><button class="btn light" id="choose">Choose a photo</button><input type="file" accept="image/*" capture="user" id="cam" hidden><input type="file" accept="image/*" id="lib" hidden>
+        <button class="btn light" id="skip">${has ? "Done" : "Not now"}</button><button class="plain" id="notme">I'm someone else</button></div>`;
+      $("#snap").onclick = () => $("#cam").click(); $("#choose").onclick = () => $("#lib").click();
+      $("#cam").onchange = $("#lib").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) pickFace(m, (face) => giveFace(m, face, () => { store.set("iam", ROLES[m].id); store.set("selfie", !!face); draw(); scrollTo(0, 0); if (face) toast("Looking good!"); }), f); };
+      $("#notme").onclick = () => { asking = true; draw(); scrollTo(0, 0); };
+    }
+    $("#skip").onclick = () => { store.set("later", true); go("park", {}, true); };
+  };
+  const fresh = () => { if (!$(".crop")) draw(); };
+  draw(); addEventListener("cast", fresh); leave = () => { removeEventListener("cast", fresh); $(".crop")?.remove(); };
+  syncCast().catch(() => {});
+}
+
 // Choose a photo and move the face into the circle: drag with one finger, zoom with two or with the slider.
-async function pickFace(i, done) {
+async function pickFace(i, done, file) {
   const r = ROLES[i], own = cast[r.id]?.face, d = document.createElement("div"), pics = (await allPhotos()).reverse();
-  if (!$(".cast")) return;
-  d.className = "crop"; d.innerHTML = `<h1>${esc(cast[r.id]?.name || r.ask)}</h1><div class="choose"><button class="btn gold" id="mine">Photo from this phone</button><input type="file" accept="image/*" hidden>${own ? `<button class="btn light" id="noface">Remove this face</button>` : ""}<button class="btn light" data-stop>Cancel</button>${pics.length ? `<h2>Or from the album</h2><div class="album">${pics.map((p, k) => `<div><button class="open-photo" data-pic="${k}" aria-label="Use this photo"><img alt="" src="${esc(p.data)}"></button></div>`).join("")}</div>` : ""}</div>
+  if (!$(".cast, .mine")) return;
+  d.className = "crop"; d.innerHTML = `<h1>${esc(cast[r.id]?.name || r.ask)}</h1><div class="choose"><button class="btn gold" data-from="0">Take a photo</button><button class="btn light" data-from="1">Choose a photo</button><input type="file" accept="image/*" capture="${file ? "user" : "environment"}" hidden><input type="file" accept="image/*" hidden>${own ? `<button class="btn light" id="noface">Remove this face</button>` : ""}<button class="btn light" data-stop>Cancel</button>${pics.length ? `<h2>Or from the album</h2><div class="album">${pics.map((p, k) => `<div><button class="open-photo" data-pic="${k}" aria-label="Use this photo"><img alt="" src="${esc(p.data)}"></button></div>`).join("")}</div>` : ""}</div>
     <div class="frame" hidden><p>Drag the face into the circle.</p><canvas width="600" height="600"></canvas><label>Closer<input type="range" min="0" max="100" value="0" aria-label="Zoom"></label><button class="btn gold" id="use">Use this face</button><button class="btn light" id="other">Another photo</button></div>`;
   app.append(d); d.scrollTop = 0;
   const cv = $("canvas", d), x = cv.getContext("2d"), range = $("[type=range]", d), fingers = new Map(); let pic, s, least, px, py;
@@ -262,8 +335,9 @@ async function pickFace(i, done) {
   cv.onpointermove = (e) => { if (!fingers.has(e.pointerId)) return; const a = mid(); fingers.set(e.pointerId, at(e)); const b = mid(); px += b[0] - a[0]; py += b[1] - a[1]; if (fingers.size > 1 && a[2] > 20) zoom(s * b[2] / a[2], b[0], b[1]); else paint(); };
   cv.onpointerup = cv.onpointercancel = (e) => fingers.delete(e.pointerId);
   range.oninput = () => zoom(least * 8 ** (range.value / 100));
-  $("#mine", d).onclick = () => $("[type=file]", d).click();
-  $("[type=file]", d).onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) { const u = URL.createObjectURL(f); open(u, () => URL.revokeObjectURL(u)); } };
+  const inputs = $$("[type=file]", d), load = (f) => { const u = URL.createObjectURL(f); open(u, () => URL.revokeObjectURL(u)); };
+  $$("[data-from]", d).forEach((b) => b.onclick = () => inputs[b.dataset.from].click());
+  inputs.forEach((n) => n.onchange = () => { const f = n.files[0]; if (f) load(f); n.value = ""; });
   $(".choose", d).onclick = (e) => { const b = e.target.closest("[data-pic]"); if (b) open(pics[b.dataset.pic].data); if (e.target.closest("[data-stop]")) d.remove(); };
   if (own) $("#noface", d).onclick = () => { d.remove(); done(null); };
   $("#other", d).onclick = () => { $(".choose", d).hidden = false; $(".frame", d).hidden = true; };
@@ -272,6 +346,7 @@ async function pickFace(i, done) {
     c.getContext("2d").drawImage(pic, (px - 20) * k, (py - 20) * k, pic.width * s * k, pic.height * s * k);
     d.remove(); done(c.toDataURL("image/jpeg", .85));
   };
+  if (file) load(file);
 }
 
 /* ---------- playing ---------- */
