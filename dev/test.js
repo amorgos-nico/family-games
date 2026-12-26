@@ -90,6 +90,34 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
       for (const i of open) await go(i, sol[i]);
       await p.waitForSelector(".end"); await p.shot("sudoku-turns-end"); await p.tap(".end [data-back]"); await p.tap('[data-to="scores"]'); await p.shot("scores-small"); await p.wide("scores small");
     },
+    async familyQuiz() {
+      const p = await phone("Ada", "iPhone SE"); await p.hello(); await p.tap('[data-kind="quiz"]'); await p.tap("#start"); await p.waitForSelector("#toast.on");
+      for (const n of ["Ben", "Cas"]) { await p.fill("#extra", n); await p.tap("#plus"); } await p.shot("quiz-setup"); await p.wide("quiz setup"); await p.tap('#count [data-v="2"]'); await p.tap("#start");
+      for (const n of ["Ada", "Ben", "Cas"]) {
+        assert.match(await p.innerText(".pass h1"), new RegExp(n)); await p.tap(".pass button"); await p.tap('[data-do="swap"]');
+        if (n === "Ada") { await p.shot("quiz-ask"); await p.tap('[data-do="save"]'); await p.waitForSelector("#toast.on"); await p.reload(); await p.tap("[data-game]"); await p.tap(".pass button"); }
+        await p.fill("#ans", "yellow <b>bananas</b>."); await p.tap('[data-do="save"]');
+        if (n === "Ben") { await p.tap('[data-do="own"]'); await p.fill("#own", "Where did I lose my shoes"); await p.fill("#ans", "On the beach"); await p.fill("#w1", "On a train"); await p.fill("#w2", "At school"); await p.shot("quiz-own"); } else await p.fill("#ans", "Purple grapes");
+        await p.tap('[data-do="save"]');
+      }
+      assert.match(await p.innerText(".pass h1"), /Now the quiz/); await p.tap(".pass button");
+      let own = 0, points = [0, 0, 0];
+      for (let r = 0; r < 6; r++) {
+        const g = (await games(p))[0], t = g.rounds[r]; assert.equal(new Set(t.opts).size, t.opts.length); assert(t.opts.length >= 3); if (/shoes\?$/.test(t.q)) own++; assert(!/\{|\byour?\b/.test(t.q), t.q);
+        const right = t.opts.indexOf(t.right); const first = await p.innerText(".say");
+        for (let k = 0; k < 2; k++) await p.locator(`[data-o="${k ? (right + 1) % t.opts.length : right}"]`).tap();
+        points[["Ada", "Ben", "Cas"].findIndex((n) => first.startsWith(n))]++;
+        if (!r) { await p.shot("quiz-guess"); await p.reload(); await p.tap("[data-game]"); } await p.tap('[data-do="open"]'); await p.wide("quiz"); if (!r) await p.shot("quiz-answer");
+        assert.deepEqual((await games(p))[0].points, points); await p.tap('[data-do="on"]');
+      }
+      assert.equal(own, 1); await p.waitForSelector(".end"); await p.shot("quiz-end"); await p.tap(".end [data-back]"); await p.shot("home-small"); await p.tap('[data-to="scores"]'); await p.wide("scores");
+    },
+    async knowEachOther() {
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.evaluate(() => scrollTo(0, 9999)); await p.shot("home-below"); await p.tap('[data-kind="know"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap('#count [data-v="5"]'); await p.tap("#start");
+      for (const who of [0, 1]) { await p.tap(".pass button"); for (let i = 0; i < 5; i++) { if (!i) { await p.tap('[data-do="next"]'); assert.equal((await games(p))[0].step, 0); } await p.tap(`[data-k="mine"][data-o="0"]`); await p.tap(`[data-k="guess"][data-o="${who && i < 2 ? 1 : 0}"]`); if (!i && !who) await p.shot("know"); await p.tap('[data-do="next"]'); } }
+      await p.tap(".pass button"); await p.shot("know-reveal"); for (let i = 0; i < 5; i++) await p.tap('[data-do="on"]');
+      await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Ada wins/); assert.match(await p.innerText("#q h2"), /8 out of 10/); await p.shot("know-end"); await p.wide("know");
+    },
     async memory() {
       const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-to="photos"]');
       const jpg = await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "teal"; x.fillRect(0, 0, 900, 600); return c.toDataURL("image/jpeg").split(",")[1]; });
