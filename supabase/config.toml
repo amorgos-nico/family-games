@@ -4,6 +4,9 @@ project_id = "family-games"
 [db]
 major_version = 17
 
+[db.seed]
+enabled = false
+
 # The functions check the family code themselves, so they take requests without a Supabase login.
 [functions.album]
 verify_jwt = false
