@@ -71,7 +71,7 @@ let tt; function toast(m) { const t = document.getElementById("toast"); t.textCo
 /* screens. html plus handlers by data-do */
 let H = {};
 function show(html, handlers) {
-  hush(); H = handlers || {}; app.innerHTML = html; scrollTo(0, 0);
+  hush(); H = handlers || {}; if (!H.pause) H.pause = home; app.innerHTML = html; scrollTo(0, 0);
   const h = app.querySelector("h1,h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 app.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b && H[b.dataset.do]) H[b.dataset.do](b.dataset.v, b); });
@@ -83,7 +83,7 @@ function home() {
   show(`${scene(false)}<h1>Trouble with the Trifle</h1>
   <p>A murder mystery for four, at your own table. Lord Plumduff is found face down in his dessert, and one of you did it.</p>
   <p class="sub">Each of you gets a secret role. There are three rounds of clues, then you vote. It takes about an hour, or a whole evening if you play it between the courses.</p>
-  <div class="stack push">${S ? btn("go", "Carry on with our game") : ""}${btn("new", "Start a new game", S ? "quiet" : "")}${btn("rules", "How does it work?", "quiet")}</div>`,
+  <div class="stack push">${S ? btn("go", "Carry on with our game") : ""}${btn("new", "Start a new game", S ? "quiet" : "")}${btn("rules", "How does it work?", "quiet")}</div><p class="center"><a href="../">Back to Family Games</a></p>`,
   { go: render, new: names, rules: () => rules(home) });
 }
 function rules(back) {
@@ -133,7 +133,7 @@ async function copy(u) { try { await navigator.clipboard.writeText(u); toast("Li
 
 function pickMe() {
   show(`${scene(false)}<h2>Who are you?</h2><p>Tap your own name. Only your own, please: the cards are secret.</p>
-  <div class="stack">${S.g.names.map((n, i) => btn("me", esc(n), "", i)).join("")}</div>`, {
+  <div class="stack">${S.g.names.map((n, i) => btn("me", esc(n), "", i)).join("")}</div>${pause()}`, {
     me: (v, b) => twice(b, `Yes, I am ${S.g.names[v]}`, () => { S.me = +v; save(); render(); })
   });
 }
@@ -158,14 +158,16 @@ function render() {
   ({ story, card, talk, voteintro, vote, count, who: whodunit, why, secrets })[k](a, p);
 }
 const top_ = a => `<p class="badge">Round ${a + 1} of 3</p>`;
+/* Two steps out: first to the opening screen, where the game waits, then back to Family Games. */
+const pause = () => `<div class="center">${btn("pause", "Pause the game", "plain")}</div>`;
 const nextBtn = t => btn("next", t);
 
 function story(a) {
   const A = ACTS[a], lines = A.story(det(S.g));
   show(`${scene(a === 1)}${top_(a)}<h2>${A.title}</h2><p class="sub">${A.course}. One of you reads this aloud to the table.</p>
   <div class="paper">${lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>${canSpeak ? btn("say", "Let the phone read it aloud", "quiet") : ""}
-  <div class="stack push">${nextBtn(S.mode === "one" ? "Now the secret cards" : "Now my secret card")}${S.step ? btn("back", "Back", "quiet small") : ""}</div>`,
-  { say: () => speak(lines), next: () => go(1), back: () => go(-1) });
+  <div class="stack push">${nextBtn(S.mode === "one" ? "Now the secret cards" : "Now my secret card")}${S.step ? btn("back", "Back", "quiet small") : S.mode === "own" && S.host ? btn("link", "Send the link again", "quiet small") : ""}</div>${pause()}`,
+  { link: share, say: () => speak(lines), next: () => go(1), back: () => go(-1) });
 }
 const cardHtml = (p, a) => { const role = S.g.deal[p]; return `<div class="paper">${secretCard(S.g, role, a, who).map(c => `<div class="${c.mark ? "mark " + c.mark : ""}"><h3>${esc(c.h)}</h3><p>${esc(c.t)}</p></div>`).join("")}</div>`; };
 function card(a, p) {
@@ -186,7 +188,7 @@ function talk(a) {
   ${a === 2 ? `<details><summary>We are stuck. Grimsby, a hint?</summary><div class="stack" id="hints"><p>${HINTS[0]}</p>${btn("hint", "Another hint", "small")}</div></details>` : ""}
   <div class="stack">${btn("peek", "Look at my card again", "quiet small")}${btn("rules", "The rules again", "quiet small")}</div>
   <p class="sub">Take about ${A.minutes} minutes, or as long as it is fun.${S.mode === "own" ? " Then carry on together." : ""}</p>
-  <div class="push">${nextBtn(a < 2 ? `Everybody ready for round ${a + 2}` : "We are ready to vote")}</div>`, {
+  <div class="push">${nextBtn(a < 2 ? `Everybody ready for round ${a + 2}` : "We are ready to vote")}</div>${pause()}`, {
     next: () => go(1), rules: () => rules(render), peek: () => peek(a),
     hint: (v, b) => { const h = document.getElementById("hints"), k = h.querySelectorAll("p").length; if (k < 3) b.insertAdjacentHTML("beforebegin", `<p>${HINTS[k]}</p>`); if (k >= 2) b.remove(); }
   });
@@ -204,7 +206,7 @@ function voteintro() {
   show(`${scene(false)}<h2>The vote</h2>${other
     ? `<p>The vote is on one phone: the one that sent you the link. It goes round the table and shows the answer at the end.</p><p class="sub">Put your own phone away, and have your accusation ready.</p>`
     : `<p>This phone now goes round the table. Everybody votes in secret, the murderer too. You cannot vote for yourself.</p><p class="sub">Before you start, everybody may make one last accusation. Pointing is allowed.</p>`}
-  <div class="stack push">${btn("next", other ? "Vote on this phone instead" : "Start the vote", other ? "quiet" : "")}${btn("back", "Back to the evidence", "quiet small")}</div>`,
+  <div class="stack push">${btn("next", other ? "Vote on this phone instead" : "Start the vote", other ? "quiet" : "")}${btn("back", "Back to the evidence", "quiet small")}</div>${pause()}`,
     { next: () => { S.votes = []; go(1); }, back: () => go(-1) });
 }
 function vote(_, p) {

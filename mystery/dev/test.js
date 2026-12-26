@@ -22,7 +22,7 @@ console.log("ok  each of the four murderers can be found from innocent players' 
 (async () => {
   const srv = http.createServer((q, r) => { const f = path.join(root, q.url.split(/[?#]/)[0].replace(/\/$/, "/index.html")); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { "content-type": { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" }[path.extname(f)] || "text/plain" }); r.end(b); }); }).listen(0);
   const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch(), errs = [];
-  const phone = async (w = 390) => { const c = await b.newContext({ viewport: { width: w, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, ignoreHTTPSErrors: true }); const p = await c.newPage(); p.on("pageerror", e => errs.push(e.message)); return p; };
+  const phone = async (w = 390) => { const c = await b.newContext({ viewport: { width: w, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, ignoreHTTPSErrors: true }); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", e => errs.push(e.message)); return p; };
   let k = 0;
   const T = async (p, t) => p.getByRole("button", { name: t, exact: typeof t === "string" }).first().click();
   const snap = async (p, n) => { assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "too wide: " + n); if (shots) await p.screenshot({ path: `${shots}/${String(++k).padStart(2, "0")}-${n}.png`, fullPage: true }); };
@@ -51,7 +51,9 @@ console.log("ok  each of the four murderers can be found from innocent players' 
       await snap(p, "story"); await T(p, "Now the secret cards");
       for (let i = 0; i < 4; i++) { if (!i) await snap(p, "pass"); await T(p, /show my card/); assert(!(await p.$("main .paper b"))); await snap(p, "card"); await T(p, "I have read it, hide it"); }
       await snap(p, "talk");
-      if (a === 1) { await p.reload(); await T(p, "Carry on with our game"); await T(p, "Look at my card again"); await T(p, "Kim"); await T(p, "Yes, I am Kim"); await snap(p, "peek"); await T(p, "Hide my cards"); }
+      if (a === 1) { // leave and come back: the game is still there
+        const before = await game(p); await T(p, "Pause the game"); assert.equal(await p.evaluate(() => document.querySelector("a").href), new URL("../", url).href); if (!c) await snap(p, "paused"); assert.deepEqual(await game(p), before);
+        await p.reload(); await T(p, "Carry on with our game"); await T(p, "Look at my card again"); await T(p, "Kim"); await T(p, "Yes, I am Kim"); await snap(p, "peek"); await T(p, "Hide my cards"); }
       if (a === 2) { await p.click("text=We are stuck"); await T(p, "Another hint"); await T(p, "Another hint"); assert.equal(await p.locator("#hints p").count(), 3); }
       await T(p, /ready/);
     }
@@ -65,7 +67,7 @@ console.log("ok  each of the four murderers can be found from innocent players' 
   for (let i = 0; i < 4; i++) {
     const p = i ? await phone() : h; if (i) await p.goto(link);
     if (i === 1) await snap(p, "whoareyou");
-    await p.click(`[data-v="${i}"]`); await p.click(`[data-v="${i}"]`); assert.deepEqual((await game(p)).g, g);
+    await p.click(`[data-v="${i}"]`); await p.click(`[data-v="${i}"]`); assert.deepEqual((await game(p)).g, g); if (!i) { await T(p, "Send the link again"); await T(p, "Everybody is in"); }
     for (let a = 0; a < 3; a++) { await T(p, "Now my secret card"); await T(p, "Show my card"); const t = await p.innerText("main"); if (!a) assert.equal(t.includes("MURDERER"), g.deal[i] === g.culprit); await T(p, "I have read it, hide it"); if (a === 1 && i) { await p.goto(link); assert.equal((await game(p)).step, 5); } await T(p, /ready/); }
     if (i) assert((await p.innerText("main")).includes("Put your own phone away"));
   }
