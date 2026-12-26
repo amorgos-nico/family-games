@@ -6,7 +6,7 @@ const PUZZLES = ["crossword", "sudoku", "wordle", "memory"];
 const ART = ["🎄", "⛄", "🎁", "🦌", "🔔", "⭐", "🧦", "🍪", "🌻", "🐝", "🦊", "🐧", "🍓", "🎈", "⛵", "🫖", "🚲", "🌈"];
 const tidy = (n) => String(n ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, "").trim().slice(0, 16);
 
-/* ---------- what this phone remembers (nothing leaves the phone) ---------- */
+/* ---------- what this phone remembers (only shared photos leave it, see album.js) ---------- */
 const store = {
   get(k, or) { try { return JSON.parse(localStorage.getItem("fg." + k)) ?? or; } catch { return or; } },
   set(k, v) { try { localStorage.setItem("fg." + k, JSON.stringify(v)); return true; } catch { return false; } },
@@ -82,8 +82,10 @@ const clock = (s) => s < 60 ? plural(s, "second") : plural(Math.round(s / 60), "
 /* ---------- screens ---------- */
 const screens = {};
 let leave = () => {};
+// The family link stays in the address, so that "Add to Home Screen" takes it along.
+const address = () => location.pathname + location.search + (location.hash.startsWith("#family=") ? location.hash : "");
 function go(to, arg = {}, replace = false) {
-  history[replace ? "replaceState" : "pushState"]({ to, arg }, "", location.pathname + location.search);
+  history[replace ? "replaceState" : "pushState"]({ to, arg }, "", address());
   show(to, arg);
 }
 function show(to, arg = {}) {
@@ -134,7 +136,7 @@ screens.home = () => {
     app.innerHTML = `${scene()}<div class="pad on-field"><h1>${window.HELLO}, ${esc(me)}!</h1>
       ${games.length ? `<div class="games">${games.slice(0, 4).map((g) => `<div class="open"><div><b>${esc(titleOf(g))}</b><small>${esc(g.players.length > 1 ? list(g.players) : g.chal ? `Challenge from ${g.chal.name}` : "On your own")}</small></div><button class="btn gold" data-game="${g.id}">Carry on</button><button class="x" data-remove="${g.id}" aria-label="Remove this game">×</button></div>`).join("")}</div>` : ""}
       ${[["Puzzles", PUZZLES], ["Family games", Object.keys(FAMILY)]].map(([t, ks]) => `<h2>${t}</h2><div class="tiles">${ks.map((k) => `<button class="tile" data-kind="${k}">${icons[k]}<span class="big">${NAMES[k]}</span></button>`).join("")}</div>`).join("")}
-      <div class="foot"><button data-to="photos">My photos</button><button data-to="scores">Scores</button><button data-more>More</button></div></div>`;
+      <div class="foot"><button data-to="photos">${inAlbum() ? "Family photos" : "My photos"}</button><button data-to="scores">Scores</button><button data-more>More</button></div></div>`;
   };
   draw();
   $("#app").onclick = (e) => {
@@ -155,7 +157,7 @@ const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surpris
 function more() {
   ask(`<h2>More</h2><label>Your name<input type="text" id="newname" maxlength="16" value="${esc(me)}"></label>
     <label>Got a challenge link? Paste it here<input type="text" id="pasted" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <button class="btn" value="yes">Done</button><p class="note">Your name, photos and scores stay on this phone. The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
+    <button class="btn" value="yes">Done</button><p class="note">${inAlbum() ? "Family photos are shared with everyone who has the family link. Your name and scores stay on this phone." : "Your name, photos and scores stay on this phone."} The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
     const n = tidy($("#newname", d).value), c = readLink($("#pasted", d).value);
     if (n && n !== me) { me = n; store.set("me", me); addPerson(me); }
     if (c) go("challenge", c); else { if ($("#pasted", d).value.trim()) toast("I can't read that link."); show("home"); }
@@ -176,12 +178,12 @@ screens.setup = ({ kind, pack: fixed }) => {
   const done = store.get("played", []);
   app.innerHTML = `${bar(NAMES[kind])}<div class="pad">${fam ? `<p>${fam.what}</p>` : ""}${fam?.need ? `<button class="btn light" id="add">${fam.need === "year" ? "Add photos and events" : "Add photos"}</button>` : ""}${fam?.max === 1 ? "" : "<h2>Who is playing?</h2>"}${fam ? "" : `<div class="pick" id="mode"><button data-v="solo"><span>Just me</span><small>${what[0]}</small></button><button data-v="turns"><span>Together on this phone</span><small>${what[1]}</small></button></div>`}
     <div id="who" hidden><div class="pick two" id="people"></div><div class="row" style="margin-top:10px"><input type="text" id="extra" placeholder="Add a name" aria-label="Add a name" maxlength="16"><button class="btn light" id="plus" style="flex:none;width:auto">Add</button></div></div>
-    ${kind === "memory" ? `<h2>How many pairs?</h2><div class="pick four" id="pairs">${[6, 8, 10, 12].map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div><button class="btn light" id="add">Use my own photos</button>` : ""}
+    ${kind === "memory" ? `<h2>How many pairs?</h2><div class="pick four" id="pairs">${[6, 8, 10, 12].map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div><button class="btn light" id="add">${inAlbum() ? "Add family photos" : "Use my own photos"}</button>` : ""}
     ${fam?.levels ? `<h2>${fam.ask}</h2><div class="pick" id="place">${fam.levels.map((n, i) => `<button data-v="${i}">${n}</button>`).join("")}</div>` : ""}
     ${fam?.counts ? `<h2>${fam.ask}</h2><div class="pick four" id="count">${fam.counts.map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div>` : ""}
     ${kind === "sudoku" ? `<h2>How hard?</h2><div class="pick" id="level">${LEVELS.map(([n, t], i) => `<button data-v="${i}"><span>${n}</span><small>${t}</small></button>`).join("")}</div>` : ""}
     ${kind === "crossword" && !fixed ? `${AI ? `<h2>What should it be about?</h2><input type="text" id="topic" maxlength="80" placeholder="Any topic you like" aria-label="Topic" enterkeyhint="go"><button class="btn gold" id="write">Write my puzzle</button><p class="note">Claude, an AI, writes a brand new puzzle for you. That takes about half a minute.</p><h2>Or pick a theme</h2>` : `<h2>Pick a theme</h2>`}<button class="btn ${AI ? "light" : "gold"}" data-pack="surprise">Surprise me</button><div class="pick two" id="packs">${[...(AI ? mine.filter((m) => !m.own) : []), ...packs].map((p) => `<button data-pack="${p.id}">${esc(p.title)}${done.includes(p.id) ? "<small>Played</small>" : ""}</button>`).join("")}</div>` : `<button class="btn gold" id="start">Start</button>`}
-    <p class="note">${fam ? fam.need ? "Your photos stay on this phone." : fam.levels ? "" : "What you answer stays on this phone and is gone when the game is finished." : "Is someone far away? Finish a game and send them the same one as a challenge."}</p></div>`;
+    <p class="note">${fam ? fam.need ? inAlbum() ? "Photos you add are shared with the family. What you type with them stays on this phone." : "Your photos stay on this phone." : fam.levels ? "" : "What you answer stays on this phone and is gone when the game is finished." : "Is someone far away? Finish a game and send them the same one as a challenge."}</p></div>`;
   const press = (id, v) => $$(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(v)));
   const drawPeople = () => {
     $("#who").hidden = mode === "solo" || fam?.max === 1;
@@ -705,14 +707,21 @@ function shrink(file) {
 }
 const ASKS = { baby: "Tap a childhood photo and type who it is. Then it can be used in Who's the baby?", place: "Tap a photo and type where it was. Then it can be used in Where was this?", year: "Tap a photo and type the year. You can also add family events without a photo." };
 screens.photos = async ({ need } = {}) => {
-  app.innerHTML = `${bar("My photos")}<div class="pad"><p>${need ? ASKS[need] : "These photos become the cards in Memory. Tap a photo to add who, where or when, for the family games."}</p><button class="btn gold" id="add">Add photos</button><input type="file" id="file" accept="image/*" multiple hidden><div class="album" id="album"></div>
-    ${need === "year" ? `<h2>Family events</h2><div class="recent" id="events"></div><input type="text" id="what" maxlength="50" placeholder="What happened? Our wedding" aria-label="What happened"><input type="text" id="when" maxlength="4" inputmode="numeric" placeholder="Year" aria-label="Year"><button class="btn light" id="addevent">Add event</button>` : ""}<p class="note">Photos and events stay on this phone and are not sent anywhere.</p></div>`;
+  app.innerHTML = `${bar(inAlbum() ? "Family photos" : "My photos")}<div class="pad"><p>${need ? ASKS[need] : "These photos become the cards in Memory. Tap a photo to add who, where or when, for the family games."}</p><button class="btn gold" id="add">Add photos</button><input type="file" id="file" accept="image/*" multiple hidden><div id="family"></div><div class="album" id="album"></div>
+    ${need === "year" ? `<h2>Family events</h2><div class="recent" id="events"></div><input type="text" id="what" maxlength="50" placeholder="What happened? Our wedding" aria-label="What happened"><input type="text" id="when" maxlength="4" inputmode="numeric" placeholder="Year" aria-label="Year"><button class="btn light" id="addevent">Add event</button>` : ""}<p class="note" id="stays"></p></div>`;
   const yearOf = (v) => { const y = +String(v).trim(); return Number.isInteger(y) && y >= 1800 && y <= new Date().getFullYear() ? y : null; };
   let photos = [];
+  const drawFamily = () => {
+    const own = photos.filter((p) => !p.share).length, sending = photos.filter((p) => p.share && p.todo).length;
+    $("#family").innerHTML = !ALBUM ? "" : !inAlbum() ? `<button class="btn light" id="join">Join the family album</button>`
+      : `<p class="note">Photos you add here are seen by everyone who has the family link.${sending ? ` Still to send: ${sending}.` : ""}</p>${own ? `<button class="btn light" id="shareown">Share ${plural(own, "photo")} from this phone</button>` : ""}`;
+    $("#stays").textContent = inAlbum() ? "Names, places, years and events stay on this phone." : "Photos and events stay on this phone and are not sent anywhere.";
+  };
   const load = async () => {
     photos = (await allPhotos()).reverse(); photoMap = null;
     if (!$("#album")) return;
-    $("#album").innerHTML = photos.map((p) => `<div><button class="open-photo" data-edit="${p.id}" aria-label="Say who, where or when"><img src="${esc(p.data)}" alt="Your photo"><span>${esc(need ? p[need] || { baby: "Who is it?", place: "Where?", year: "Which year?" }[need] : [p.baby, p.place, p.year].filter(Boolean).join(", "))}</span></button><button class="x" data-id="${p.id}" aria-label="Remove this photo">×</button></div>`).join("") || `<p class="note" style="grid-column:1/-1">No photos yet.${need ? "" : " Until you add some, Memory uses little pictures."}</p>`;
+    drawFamily();
+    $("#album").innerHTML = photos.map((p) => `<div><button class="open-photo" data-edit="${p.id}" aria-label="Say who, where or when"><img src="${esc(p.data)}" alt="${p.share ? "Family photo" : "Your photo"}"><span>${esc(need ? p[need] || { baby: "Who is it?", place: "Where?", year: "Which year?" }[need] : [p.baby, p.place, p.year].filter(Boolean).join(", "))}</span></button><button class="x" data-id="${p.id}" aria-label="Remove this photo">×</button></div>`).join("") || `<p class="note" style="grid-column:1/-1">No photos yet.${need ? "" : " Until you add some, Memory uses little pictures."}</p>`;
   };
   const edit = (p) => {
     const f = { baby: ["If it's a childhood photo: who is it?", "baby", 16], place: ["Where was it?", "place", 50], year: ["Which year?", "year", 4] }, order = need ? [need, ...Object.keys(f).filter((k) => k !== need)] : ["place", "year", "baby"];
@@ -740,14 +749,29 @@ screens.photos = async ({ need } = {}) => {
     b.disabled = true;
     for (const f of files) {
       b.textContent = `Adding ${n + 1} of ${files.length}`;
-      try { const data = await shrink(f); await photoDb("readwrite", (s) => s.add({ data })); n++; } catch (err) { problem = err.message; }
+      try { const data = await shrink(f); await photoDb("readwrite", (s) => s.add(inAlbum() ? { data, share: crypto.randomUUID(), todo: true } : { data })); n++; } catch (err) { problem = err.message; }
     }
     b.disabled = false; b.textContent = "Add photos"; e.target.value = "";
     if (files.length) toast(problem || `${plural(n, "photo")} added.`);
-    load();
+    load(); sync();
   };
-  $("#album").onclick = (e) => { const v = e.target.closest("[data-edit]"); if (v) return edit(photos.find((p) => p.id === +v.dataset.edit)); const b = e.target.closest("[data-id]"); if (b) sure("Remove this photo?", "Remove it", () => photoDb("readwrite", (s) => s.delete(+b.dataset.id)).then(load)); };
-  await load();
+  const sync = () => syncAlbum().catch((e) => toast(e.message)).then(load);
+  $("#family").onclick = (e) => {
+    if (e.target.id === "join") askToJoin(() => { if ($("#album")) show("photos", { need }); });
+    if (e.target.id === "shareown") sure("Share these photos with the whole family?", "Share them", async () => {
+      for (const p of photos.filter((p) => !p.share)) await photoDb("readwrite", (s) => s.put({ ...p, share: crypto.randomUUID(), todo: true }));
+      await load(); sync();
+    });
+  };
+  $("#album").onclick = (e) => { const v = e.target.closest("[data-edit]"); if (v) return edit(photos.find((p) => p.id === +v.dataset.edit)); const b = e.target.closest("[data-id]"); if (!b) return;
+    const p = photos.find((p) => p.id === +b.dataset.id), all = p.share && inAlbum();
+    sure(all ? "Remove this photo for the whole family?" : "Remove this photo?", "Remove it", async () => {
+      try { if (all) await unshare(p); await photoDb("readwrite", (s) => s.delete(p.id)); } catch (e) { toast(e.message); }
+      load();
+    });
+  };
+  addEventListener("album", load); leave = () => removeEventListener("album", load);
+  await load(); sync();
 };
 
 screens.scores = () => {
@@ -763,9 +787,11 @@ screens.scores = () => {
 addEventListener("popstate", (e) => { if (e.state) show(e.state.to, e.state.arg); });
 function arrive() {
   const c = readLink(location.hash), bad = location.hash.startsWith("#play=") && !c;
-  history.replaceState({ to: "home", arg: {} }, "", location.pathname + location.search);
+  const family = ALBUM && location.hash.startsWith("#family=") ? readFamily(location.hash) : "";
+  history.replaceState({ to: "home", arg: {} }, "", address());
   if (c) go("challenge", c); else show("home");
   if (bad) toast("That challenge link doesn't work. Ask for a new one.");
+  joinByLink(family, () => { if ($(".tiles")) show("home"); });
 }
-addEventListener("hashchange", () => { if (location.hash.startsWith("#play=")) arrive(); });
+addEventListener("hashchange", () => { if (/^#(play|family)=/.test(location.hash)) arrive(); });
 arrive();

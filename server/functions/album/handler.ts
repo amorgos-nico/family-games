@@ -1,0 +1,54 @@
+// The shared family album. Every request needs the family code; there are no public addresses for photos.
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const MAX_PHOTOS = 300, MAX_BASE64 = 400_000, BATCH = 10;
+class Oops extends Error {}
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const isId = (x: unknown) => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
+
+export function makeAlbum(sql: Any) {
+  return async (req: Request): Promise<Response> => {
+    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+    if (req.method !== "POST") return json({ error: "Not found" }, 404);
+    try {
+      const raw = await req.text();
+      if (raw.length > MAX_BASE64 + 1000) throw new Oops("That photo is too big.");
+      let b: Any;
+      try { b = JSON.parse(raw); } catch { throw new Oops("Unknown request."); }
+      // The code must be long and random (see README): it is the only lock, and wrong tries do not block the family.
+      const code = String(b?.code ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const [ok] = code.length < 16 ? [] : await sql`select 1 from settings where key = 'family_code' and value = ${await hash("family:" + code)}`;
+      if (!ok) return json({ error: "That family link doesn't work any more. Ask for the new one.", code: true }, 403);
+      switch (b.action) {
+        case "list": return json({ ids: (await sql`select id from album_photos order by at, id`).map((r: Any) => r.id) });
+        case "photos": {
+          const ids = Array.isArray(b.ids) ? b.ids.filter(isId).slice(0, BATCH) : [];
+          const rows = ids.length ? await sql`select id, translate(encode(data, 'base64'), E'\n', '') as data from album_photos where id in ${sql(ids)}` : [];
+          return json({ photos: rows.map((r: Any) => ({ id: r.id, data: r.data })) });
+        }
+        case "add": {
+          // "/9j/" is how every JPEG starts in base64.
+          if (!isId(b.id) || typeof b.data !== "string" || b.data.length > MAX_BASE64 || b.data.length % 4 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(b.data)) throw new Oops("I can't use that photo.");
+          await sql.begin(async (q: Any) => {
+            await q`select pg_advisory_xact_lock(8)`; // so that two phones cannot slip past the limit together
+            const [{ n }] = await q`select count(*)::int as n from album_photos where id <> ${b.id}`;
+            if (n >= MAX_PHOTOS) throw new Oops("The family album is full. Remove a few photos first.");
+            await q`insert into album_photos (id, data) values (${b.id}, decode(${b.data}, 'base64')) on conflict (id) do nothing`;
+          });
+          return json({ ok: true });
+        }
+        case "remove":
+          if (!isId(b.id)) throw new Oops("Unknown request.");
+          await sql`delete from album_photos where id = ${b.id}`;
+          return json({ ok: true });
+      }
+      throw new Oops("Unknown request.");
+    } catch (e) {
+      if (e instanceof Oops) return json({ error: e.message }, 400);
+      console.error(e);
+      return json({ error: "The family album isn't answering. Your photos are safe on this phone." }, 500);
+    }
+  };
+}

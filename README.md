@@ -1,13 +1,23 @@
 # Family Games
 
-Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no server, no accounts, no tracking.
+Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no accounts, no tracking.
 
-- Names, photos and scores stay in the browser of each phone.
+- Names, photos and scores stay in the browser of each phone, unless the shared album below is switched on.
 - A challenge link holds the whole game (which puzzle, a first name, a score, and for a home-made crossword its words and clues) after the `#`, so it is not sent to the web host.
 - The look follows the season. Try `?season=summer`.
 - Sudokus are made on the phone by `sudoku.js`. Each has one solution and never needs guessing. Changing that file changes the puzzles behind old challenge links.
 - The questions of the family games are in `family.js`.
 - Crossword themes are in `packs.js`. Run `node dev/check.js` after a change, and `node dev/test.js` to play every game in a test browser.
+
+## Optional shared album
+
+`server/functions/album` keeps small square copies of family photos, so that everyone can play with them. It is off while `ALBUM_URL` in `config.js` is empty.
+
+- A phone joins with a family link: the address of the game with `#family=` and the family code. The part after `#` is not sent to the web host. The code can also be pasted under Photos.
+- The code is the only lock, so make it long and random (at least 16 letters and digits; 60 bits of chance or more). The database holds only `sha256("family:" + code)`, lower case without spaces or dashes, in `settings` under `family_code`. Changing it shuts out every phone until it gets the new link.
+- Every phone keeps its own copy, so games work when the server is asleep. Anyone in the family can remove a photo; it goes from the server at once, and from other phones when they next open the game.
+- Who, where and when stay on the phone where they were typed.
+- `dev/album-test.mjs` tests the server and two phones together, with a real Postgres.
 
 ## Optional puzzle writer
 
