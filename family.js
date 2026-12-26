@@ -84,12 +84,103 @@ const FAMILY = {
     what: "For two. You both pick what you like, and guess what the other one picks.",
     start(g) { g.qs = freshFor("choices", CHOICES, g.count); g.mine = [[], []]; g.guess = [[], []]; g.step = 0; g.points = [0, 0]; },
   },
+  baby: {
+    title: "Who's the baby?", min: 2, max: 8, need: "baby",
+    what: "Childhood photos from your own albums. Everyone guesses who it is. Whoever added the photos holds the phone and does not play.",
+    async start(g) {
+      const all = shuffle((await allPhotos()).filter((p) => p.baby), Math.random).slice(0, 12);
+      if (all.length < 2) return `Add at least two childhood photos with a name first. You have ${all.length || "none"}.`;
+      const names = [...new Set([...all.map((p) => p.baby), ...g.players, ...people])];
+      g.rounds = all.map((p) => ({ who: g.players.indexOf(p.baby), photo: p.id, q: "Who is this?", right: p.baby, opts: shuffle([p.baby, ...shuffle(names.filter((n) => n.toLowerCase() !== p.baby.toLowerCase()), Math.random).slice(0, 3)], Math.random) }));
+      g.r = 0; g.votes = {}; g.open = false; g.points = g.players.map(() => 0);
+    },
+  },
+  where: {
+    title: "Where was this?", min: 2, max: 8, need: "place",
+    what: "A photo appears bit by bit. Call out where it was. The sooner you know, the more points. Whoever added the photos holds the phone and does not play.",
+    async start(g) {
+      const all = shuffle((await allPhotos()).filter((p) => p.place), Math.random).slice(0, 10);
+      if (all.length < 2) return `Add at least two photos with a place first. You have ${all.length || "none"}.`;
+      g.list = all.map((p) => ({ photo: p.id, place: p.place, year: p.year, order: shuffle(Array.from({ length: 16 }, (_, i) => i), Math.random) }));
+      g.r = 0; g.shown = 1; g.out = []; g.buzz = null; g.open = false; g.points = g.players.map(() => 0);
+    },
+  },
+  timeline: {
+    title: "Timeline", min: 1, max: 6, counts: [8, 12, 16], count: 8, ask: "How many cards?", need: "year",
+    what: "Put your own photos and family events in the right order, mixed with things that happened in the world.",
+    async start(g) {
+      const own = [...(await allPhotos()).filter((p) => p.year).map((p) => ({ photo: p.id, t: p.place || p.baby || "This photo", y: p.year })), ...store.get("events", [])];
+      const world = freshFor("world", WORLD, g.count).map((i) => WORLD[i]);
+      // Family first; the world fills the gaps, with a few always mixed in.
+      const mix = shuffle(own, Math.random).slice(0, Math.ceil(g.count * .75));
+      g.deck = shuffle([...mix, ...world.slice(0, g.count - mix.length)], Math.random);
+      g.line = [g.deck.shift()]; g.last = null; g.points = g.players.map(() => 0);
+    },
+  },
+  own: { title: "Our crossword", screen: "own" },
+  bingo: {
+    title: "Walking bingo", min: 1, max: 1, levels: ["Countryside", "Town", "Seaside"], ask: "Where are you walking?",
+    what: "Tap what you see on the way. Everyone opens it on their own phone and gets a different card. The first with three in a row calls bingo!",
+    start(g) { g.cards = shuffle([...SPOT.any, ...SPOT[window.SEASON], ...SPOT[["land", "town", "sea"][g.level]]], Math.random).slice(0, 9); g.got = []; g.points = [0]; },
+  },
 };
+
+const WORLD = `1912|The Titanic sinks
+1928|Penicillin is discovered
+1936|The BBC starts regular television
+1937|Snow White, Disney's first long film
+1945|The Second World War ends
+1953|The coronation of Elizabeth II
+1955|Disneyland opens in California
+1960|Coronation Street starts
+1963|The Beatles' first album
+1965|The Sound of Music in the cinema
+1966|England win the World Cup
+1969|The first people on the moon
+1971|Britain gets decimal money
+1974|Abba win Eurovision
+1975|Jaws in the cinema
+1977|The first Star Wars film
+1981|Charles and Diana get married
+1985|The Live Aid concerts
+1989|The Berlin Wall comes down
+1990|Nelson Mandela is freed
+1994|The Channel Tunnel opens
+1996|Dolly the sheep is born
+1997|The first Harry Potter book
+1999|A total eclipse over Cornwall
+2002|The first euro coins and notes
+2005|The first video on YouTube
+2007|The first iPhone
+2010|A volcano in Iceland stops the planes
+2011|William and Kate get married
+2012|The Olympic Games in London`.split("\n").map((l) => { const [y, t] = l.split("|"); return { y: +y, t }; });
+
+const spots = (s) => s.split("|").map((x) => { const i = x.indexOf(" "); return { e: x.slice(0, i), t: x.slice(i + 1) }; });
+const SPOT = {
+  any: spots("🐕 A dog on a lead|🐈 A cat|🚲 A bicycle|✈️ A plane in the sky|🧢 Someone in a hat|🔴 Something bright red|🐦 A bird that sings|👋 Someone says hello|🪑 A bench"),
+  christmas: spots("🎄 A Christmas tree|💡 Fairy lights|⛄ A snowman, real or not|🎅 Father Christmas|🎀 A wreath on a door|🧣 A woolly scarf|⭐ A star in a window|🔴 Red berries"),
+  winter: spots("🧣 A woolly scarf|🧤 A lost glove|🌳 A bare tree|💨 Your own breath|🔴 Red berries|🧊 Frost or ice|🏠 Smoke from a chimney|🌱 The first snowdrops"),
+  spring: spots("🌼 Daffodils|🌸 Blossom|🐝 A bee|🐣 A nest|🐑 A lamb|🌈 A rainbow|🦋 A butterfly|🌷 Tulips"),
+  summer: spots("🍦 An ice cream|🕶️ Sunglasses|🦋 A butterfly|🌻 A sunflower|🐝 A bee|🧺 A picnic|🩴 Flip-flops|🌹 A rose"),
+  autumn: spots("🍂 A pile of leaves|🌰 A conker|🍄 A mushroom|🎃 A pumpkin|🕸️ A spider's web|🐿️ A squirrel|🔴 Red berries|🍁 A red leaf"),
+  land: spots("🐄 A cow|🐎 A horse|🚜 A tractor|🚪 A gate|🪵 A pile of logs|🌉 A little bridge|🐑 Sheep|🥾 Muddy boots"),
+  town: spots("📮 A postbox|🚌 A bus|☕ Someone with coffee|⛲ A fountain or statue|🕰️ A clock|🐦 A pigeon|🎸 Someone making music|🏗️ A crane"),
+  sea: spots("🐚 A shell|⛵ A sailing boat|🦀 A crab|🕊️ A seagull|🏖️ A sandcastle|🌿 Seaweed|🍟 Chips|🎣 Someone fishing"),
+};
+
+// Photos are looked up when a screen is drawn, so games stay small.
+let photoMap;
+async function fillPhotos() {
+  const el = $$("img[data-photo]"); if (!el.length) return;
+  photoMap ??= allPhotos().then((a) => new Map(a.map((p) => [p.id, p.data])));
+  const m = await photoMap; el.forEach((i) => { const d = m.get(+i.dataset.photo); d ? i.src = d : i.replaceWith("This photo was removed"); });
+}
 
 function quiz(g) {
   const n = g.players.length;
   let own = false, seen = false;
-  app.innerHTML = `${bar("Family quiz")}<div class="play"><div class="pad" id="q"></div><div id="end"></div></div>`;
+  app.innerHTML = `${bar(NAMES[g.kind])}<div class="play"><div class="pad" id="q"></div><div id="end"></div></div>`;
   // First everyone answers, one at a time, with the phone to themselves.
   const drawAsk = () => {
     const who = g.players[g.now], mine = g.asks[g.now], a = mine[g.step];
@@ -112,22 +203,23 @@ function quiz(g) {
   };
   const voters = () => { const o = g.players.map((_, i) => i).filter((i) => i !== g.rounds[g.r].who); return o.map((_, k) => o[(k + g.r) % o.length]); };
   const drawQuiz = () => {
-    const t = g.rounds[g.r], who = g.players[t.who], next = voters().find((i) => g.votes[i] == null);
+    const t = g.rounds[g.r], who = g.players[t.who] ?? "", photo = t.photo != null, next = voters().find((i) => g.votes[i] == null);
     $("#chip").textContent = `${g.r + 1} of ${g.rounds.length}`;
-    $("#q").innerHTML = `<p class="note">A question about ${esc(who)}</p><h2>${esc(t.q)}</h2>
+    $("#q").innerHTML = `${photo ? `<img class="shot" alt="A childhood photo" data-photo="${t.photo}">` : `<p class="note">A question about ${esc(who)}</p>`}<h2>${esc(photo && g.open ? `It's ${t.right}!` : t.q)}</h2>
       <div class="opts">${t.opts.map((o, i) => `<button data-o="${i}" class="${g.open ? o === t.right ? "right" : "dim" : ""}"${g.open ? " disabled" : ""}><span>${esc(o)}</span><small>${voters().filter((v) => g.votes[v] === i).map((v) => `<b>${esc(g.players[v])}</b>`).join("")}</small></button>`).join("")}</div>
-      ${g.open ? `<p class="say">${esc(outcome(t))}</p><p>${esc(who)}, tell them the story behind it!</p><button class="btn" data-do="on">${g.r + 1 < g.rounds.length ? "Next question" : "Who won?"}</button>`
+      ${g.open ? `<p class="say">${esc(outcome(t))}</p>${photo ? "" : `<p>${esc(who)}, tell them the story behind it!</p>`}<button class="btn" data-do="on">${g.r + 1 < g.rounds.length ? "Next question" : "Who won?"}</button>`
         : next == null ? `<button class="btn gold" data-do="open">Show the answer</button><button class="btn light" data-do="redo">Change the guesses</button>`
-        : `<p class="say">${esc(g.players[next])}, what do you think?</p><p class="note">${esc(who)} holds the phone, reads the question out loud and taps each answer.</p>`}
+        : `<p class="say">${esc(g.players[next])}, what do you think?</p><p class="note">${photo ? who ? `${esc(who)} sits this one out.` : "Tap what they say." : `${esc(who)} holds the phone, reads the question out loud and taps each answer.`}</p>`}
       <div class="who">${g.players.map((p, i) => `<span>${esc(p)} ${g.points[i]}</span>`).join("")}</div>`;
+    fillPhotos();
   };
-  const outcome = (t) => { const w = voters().filter((v) => t.opts[g.votes[v]] === t.right).map((v) => g.players[v]); return w.length ? w.length === n - 1 && n > 2 ? "Everyone knew that!" : `${list(w)} knew it!` : "Nobody knew that!"; };
+  const outcome = (t) => { const w = voters().filter((v) => t.opts[g.votes[v]] === t.right).map((v) => g.players[v]); return w.length ? w.length === voters().length && w.length > 1 ? "Everyone knew that!" : `${list(w)} knew it!` : "Nobody knew that!"; };
   const draw = () => {
     if (g.done) { $("#q").innerHTML = `<div class="who">${g.players.map((p, i) => `<span>${esc(p)} ${g.points[i]}</span>`).join("")}</div>`; $("#chip").textContent = ""; return ending(g, ""); }
     g.rounds ? drawQuiz() : drawAsk();
   };
   const act = (what) => {
-    const list = g.asks[g.now], a = list[g.step];
+    const list = g.asks?.[g.now], a = list?.[g.step];
     if (what === "own") own = !own;
     else if (what === "swap") { const used = list.map((x) => x.q), left = ABOUT.map((_, i) => i).filter((i) => !used.includes(i)); a.q = left[Math.floor(Math.random() * left.length)]; }
     else if (what === "save") {
@@ -202,4 +294,125 @@ function know(g) {
     saveIfOpen(g); draw();
   };
   return { draw };
+}
+
+function where(g) {
+  app.innerHTML = `${bar("Where was this?")}<div class="play"><div class="pad" id="q"></div><div id="end"></div></div>`;
+  const totals = (tap) => `<div class="who">${g.players.map((p, i) => tap ? `<button class="btn light" data-p="${i}"${g.out.includes(i) ? " disabled" : ""}>${esc(p)}</button>` : `<span>${esc(p)} ${g.points[i]}</span>`).join("")}</div>`;
+  const worth = () => g.shown <= 5 ? 3 : g.shown <= 10 ? 2 : 1;
+  const cover = () => { const t = g.list[g.r]; $$(".puzzle i").forEach((x, i) => x.className = g.open || t.order.indexOf(i) < g.shown ? "off" : ""); const w = $("#worth"); if (w) w.textContent = `Now worth ${plural(worth(), "point")}`; };
+  const draw = () => {
+    if (g.done) { $("#q").innerHTML = ""; $("#chip").textContent = ""; return ending(g, ""); }
+    const t = g.list[g.r];
+    $("#chip").textContent = `${g.r + 1} of ${g.list.length}`;
+    $("#q").innerHTML = `<div class="puzzle"><img class="shot" alt="The photo" data-photo="${t.photo}">${"<i></i>".repeat(16)}</div>` + (g.open
+      ? `<h2>${esc(t.place)}${t.year ? `, ${t.year}` : ""}</h2><button class="btn" data-do="on">${g.r + 1 < g.list.length ? "Next photo" : "Who won?"}</button>${totals()}`
+      : g.buzz != null ? `<h2>${esc(g.players[g.buzz])}, where was it?</h2><p>The answer is <b>${esc(t.place)}</b>. Don't show the phone!</p><div class="row"><button class="btn" data-do="yes">Right</button><button class="btn light" data-do="no">Not right</button></div>`
+      : `<p class="say" id="worth"></p><p>Who knows it? Tap the first one to call out.</p>${totals(true)}<button class="btn light" data-do="open">Nobody knows</button>`);
+    cover(); fillPhotos();
+  };
+  const timer = setInterval(() => { if (!$("#q")) return clearInterval(timer); if (g.done || g.open || g.buzz != null || document.hidden || g.shown >= 16) return; g.shown++; cover(); }, 2500);
+  $("#q").onclick = (e) => {
+    const d = e.target.closest("button")?.dataset; if (!d || g.done) return;
+    if (d.p) g.buzz = +d.p;
+    else if (d.do === "yes") { g.points[g.buzz] += worth(); g.buzz = null; g.open = true; }
+    else if (d.do === "no") { g.out.push(g.buzz); g.buzz = null; if (g.out.length === g.players.length) g.open = true; }
+    else if (d.do === "open") g.open = true;
+    else if (d.do === "on") {
+      g.shown = 1; g.out = []; g.open = false;
+      if (++g.r === g.list.length) { const top = Math.max(...g.points); finish(g, g.players.map((name, i) => ({ name, won: top > 0 && g.points[i] === top, detail: plural(g.points[i], "point") })), 0); }
+    }
+    saveIfOpen(g); draw();
+  };
+  return { draw };
+}
+
+function timeline(g) {
+  const many = g.players.length > 1, total = g.deck.length + g.line.length - 1;
+  app.innerHTML = `${bar("Timeline")}<div class="play"><div class="now" id="now"></div><div class="line" id="q"></div><div id="end"></div></div>`;
+  const card = (c, year) => `${c.photo != null ? `<img alt="" data-photo="${c.photo}">` : ""}<span>${year ? `<b>${c.y}</b> ` : ""}${esc(c.t)}</span>`;
+  const draw = () => {
+    const c = g.deck[0], slot = (i) => c && !g.done ? `<button class="slot" data-s="${i}">${i === 0 ? "Before this" : i === g.line.length ? "After this" : "In between"}</button>` : "";
+    $("#chip").textContent = g.done ? "" : plural(g.deck.length, "card") + " left";
+    $("#now").hidden = !c || !!g.done;
+    if (c) $("#now").innerHTML = `${g.last ? `<small role="status">${g.last.ok ? "Right!" : "Not quite."} That was ${g.line[g.last.i].y}.</small>` : ""}<p>${many ? `${esc(g.players[g.now])}, where does this go?` : "Where does this go?"}</p><div class="event">${card(c)}</div>`;
+    $("#q").innerHTML = slot(0) + g.line.map((x, i) => `<div class="event${g.last?.i === i ? g.last.ok ? " right" : " late" : ""}">${card(x, true)}</div>${slot(i + 1)}`).join("");
+    fillPhotos();
+    if (g.done) ending(g, g.points[0] > total / 2 ? "Well done!" : "All in order now");
+  };
+  $("#q").onclick = (e) => {
+    const b = e.target.closest("[data-s]"); if (!b || g.done) return;
+    const s = +b.dataset.s, c = g.deck.shift(), ok = (s === 0 || g.line[s - 1].y <= c.y) && (s === g.line.length || g.line[s].y >= c.y);
+    const at = ok ? s : g.line.filter((x) => x.y <= c.y).length;
+    g.line.splice(at, 0, c); g.last = { i: at, ok };
+    if (ok) g.points[g.now]++;
+    g.now = (g.now + 1) % g.players.length;
+    if (!g.deck.length) { const top = Math.max(...g.points); finish(g, g.players.map((name, i) => ({ name, won: many ? top > 0 && g.points[i] === top : ok, detail: many ? `${g.points[i]} right` : `${g.points[i]} of ${total} right` })), 0); }
+    saveIfOpen(g); draw();
+    if (g.done) toast(`${ok ? "Right!" : "Not quite."} That was ${c.y}.`);
+    if (!g.done) $$(".line .event")[at]?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  return { draw };
+}
+
+function bingo(g) {
+  const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]], made = () => LINES.filter((l) => l.every((i) => g.got.includes(i)));
+  app.innerHTML = `${bar("Walking bingo")}<div class="play"><p class="status" id="st"></p><div class="bingo" id="q">${g.cards.map((c, i) => `<button data-i="${i}"><i>${c.e}</i><span>${esc(c.t)}</span></button>`).join("")}</div><div class="pad" id="fin"><button class="btn light">Finish the walk</button></div><div id="end"></div></div>`;
+  const draw = () => {
+    const lines = made();
+    $$("#q button").forEach((b, i) => { b.setAttribute("aria-pressed", g.got.includes(i)); b.className = lines.some((l) => l.includes(i)) ? "win" : ""; });
+    $("#st").textContent = g.done ? "" : lines.length ? "Bingo! Can you find them all?" : "Tap what you see";
+    $("#fin").hidden = !!g.done;
+    if (g.done) ending(g, g.got.length === 9 ? "You found them all!" : lines.length ? "Bingo!" : "A lovely walk");
+  };
+  const stop = () => finish(g, [{ name: g.players[0], won: made().length > 0, detail: `Saw ${g.got.length} of 9` }], 0);
+  $("#fin button").onclick = () => sure("Finish the walk?", "Finish", () => { stop(); draw(); });
+  $("#q").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || g.done) return;
+    const i = +b.dataset.i, before = made().length;
+    g.got = g.got.includes(i) ? g.got.filter((x) => x !== i) : [...g.got, i];
+    if (made().length > before && !before) toast("Bingo! Call it out!");
+    if (g.got.length === 9) stop();
+    saveIfOpen(g); draw();
+  };
+  return { draw };
+}
+
+/* A crossword from your own words and clues, to play here or to send to someone. */
+const cleanWord = (w) => String(w ?? "").normalize("NFD").replace(/[^A-Za-z]/g, "").toUpperCase();
+const cleanOwn = (list) => (Array.isArray(list) ? list : []).slice(0, 14).map((e) => ({ word: cleanWord(e?.[0]), clue: neat(e?.[1] ?? "", 80), hint: "" })).filter((e, i, a) => e.word.length > 2 && e.word.length < 12 && e.clue && a.findIndex((x) => x.word === e.word) === i).map((e) => ({ ...e, hint: `${e.clue}. It starts with ${e.word[0]}` }));
+const ownPack = () => ({ id: "own", title: "Our crossword", own: true, entries: cleanOwn(store.get("clues", [])) });
+function ownScreen() {
+  let list = store.get("clues", []), editing = null;
+  app.innerHTML = `${bar("Our crossword")}<div class="pad"><p>Make a crossword about your own family. Type an answer and a clue. Then play it here together, or send it to someone.</p>
+    <input type="text" id="word" maxlength="20" placeholder="Answer, such as BISCUIT" aria-label="Answer" autocomplete="off" autocorrect="off" spellcheck="false"><input type="text" id="clue2" maxlength="80" placeholder="Clue: the dog that ate the cake" aria-label="Clue" enterkeyhint="done"><button class="btn gold" id="addword">Add</button>
+    <div class="recent" id="words"></div><p class="note" id="fit"></p><button class="btn" id="playown">Play on this phone</button><button class="btn light" id="sendown">Send it to someone</button></div>`;
+  const entries = () => cleanOwn(list), ready = () => entries().length > 4 && makePuzzle(entries(), dice(1)).words.length > 4;
+  const draw = () => {
+    $("#words").innerHTML = list.map((e, i) => `<div class="entry"><button data-edit="${i}"><b>${esc(e[0])}</b> ${esc(e[1])}</button><button class="x" data-del="${i}" aria-label="Remove ${esc(e[0])}">×</button></div>`).join("");
+    const n = entries().length, fit = n > 1 ? makePuzzle(entries(), dice(1)).words.length : n;
+    $("#fit").textContent = n < 5 ? `Add at least ${plural(5 - n, "more word").replace("words", "words")} to make a puzzle.` : fit < 5 ? "These words share too few letters. Add a few more." : fit < n ? `${fit} of your ${n} words fit together. Words with more common letters help.` : `All ${n} words fit together.`;
+    $("#playown").disabled = $("#sendown").disabled = !ready();
+    $("#addword").textContent = editing == null ? "Add" : "Save";
+  };
+  const add = () => {
+    const w = cleanWord($("#word").value), c = neat($("#clue2").value, 80);
+    if (w.length < 3 || w.length > 11) return toast("The answer needs 3 to 11 letters.");
+    if (!c) return toast("Type a clue as well.");
+    if (list.some((e, i) => e[0] === w && i !== editing)) return toast("You already have that word.");
+    if (editing == null && list.length >= 14) return toast("Fourteen words is the most that fits.");
+    if (editing == null) list = [...list, [w, c]]; else list[editing] = [w, c];
+    editing = null; store.set("clues", list); $("#word").value = $("#clue2").value = ""; draw(); $("#word").focus();
+  };
+  $("#addword").onclick = add;
+  $("#word").onkeydown = (e) => { if (e.key === "Enter") $("#clue2").focus(); };
+  $("#clue2").onkeydown = (e) => { if (e.key === "Enter") add(); };
+  $("#words").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.edit) { editing = +b.dataset.edit; $("#word").value = list[editing][0]; $("#clue2").value = list[editing][1]; draw(); $("#clue2").focus(); scrollTo(0, 0); }
+    else sure("Remove this word?", "Remove it", () => { list = list.filter((_, i) => i !== +b.dataset.del); editing = null; store.set("clues", list); draw(); });
+  };
+  $("#playown").onclick = () => go("setup", { kind: "crossword", pack: "own" });
+  $("#sendown").onclick = () => sendLink("I made a crossword for you!", makeLink({ kind: "crossword", id: Math.random().toString(36).slice(2), seed: newSeed(), players: [me], score: 0, pack: "own", gift: true }));
+  draw();
 }

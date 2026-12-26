@@ -115,6 +115,11 @@ screens.hello = (next) => {
 
 const LEVELS = [["Easy", "Plenty of numbers to start with"], ["Medium", "A bit more to work out"], ["Hard", "Needs patience, but never guessing"]];
 const icons = {
+  baby: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#cfe3ee"/><rect x="14" y="10" width="56" height="64" rx="5" fill="#fff"/><rect x="19" y="15" width="46" height="44" fill="#ffd98a"/><circle cx="42" cy="39" r="15" fill="#f1c7a3"/><path d="M42 24q8 0 5 6" fill="none" stroke="#8a5a34" stroke-width="3" stroke-linecap="round"/><circle cx="36" cy="39" r="2"/><circle cx="48" cy="39" r="2"/><circle cx="42" cy="47" r="4" fill="#d0433c"/></svg>`,
+  where: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#d5e8c8"/><path d="M10 60l20-22 14 14 12-10 18 18v14H10z" fill="#4d9a43"/><path d="M42 10a19 19 0 0 1 19 19q0 13-19 31Q23 42 23 29a19 19 0 0 1 19-19z" fill="#c2452d"/><circle cx="42" cy="29" r="8" fill="#fff"/></svg>`,
+  timeline: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#efe6d0"/><path d="M24 12v60" stroke="#1f2430" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="22" r="7" fill="#d99a1b"/><circle cx="24" cy="42" r="7" fill="#2e7d4f"/><circle cx="24" cy="62" r="7" fill="#c2452d"/><rect x="38" y="15" width="34" height="14" rx="4" fill="#fff"/><rect x="38" y="35" width="26" height="14" rx="4" fill="#fff"/><rect x="38" y="55" width="32" height="14" rx="4" fill="#fff"/></svg>`,
+  own: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#1c5b3f"/>${[["U", 0], ["S", 1]].map(([l, i]) => `<rect x="${16 + i * 27}" y="12" width="25" height="25" rx="4" fill="#fff"/><text x="${28.500 + i * 27}" y="32" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="20" fill="#1f2430">${l}</text>`).join("")}<path d="M22 70l3-11 27-17 7 10-27 17z" fill="#f5b82e"/><path d="M22 70l3-11 7 10z" fill="#f1c7a3"/></svg>`,
+  bingo: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#cfe0f5"/>${[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => `<rect x="${11 + c * 21.500}" y="${11 + r * 21.500}" width="19" height="19" rx="4" fill="${r === c ? "#c2452d" : "#fff"}"/>${r === c ? `<path d="M${15.500 + c * 21.500} ${21 + r * 21.500}l3.500 3.500 6.500-7.500" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ""}`)).join("")}</svg>`,
   quiz: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#f7d9c4"/><path d="M14 18h42a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8H34L22 66V54h-8a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8z" transform="translate(4 -4)" fill="#c2452d"/><path d="M50 40h20a7 7 0 0 1 7 7v14a7 7 0 0 1-7 7h-2v9l-9-9h-9a7 7 0 0 1-7-7V47a7 7 0 0 1 7-7z" fill="#1f2430"/><text x="35" y="44" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="30" fill="#fff">?</text><path d="M52 54l6 6 10-11" fill="none" stroke="#ffd34d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   know: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#e3dcf0"/><path d="M8 76q0-24 19-24t19 24z" fill="#2f6d8f"/><circle cx="27" cy="40" r="12" fill="#e2a57c"/><path d="M38 76q0-24 19-24t19 24z" fill="#1c5b3f"/><circle cx="57" cy="40" r="12" fill="#f1c7a3"/><path d="M42 25l-9-8.500a5.500 5.500 0 0 1 9-6.500 5.500 5.500 0 0 1 9 6.500z" fill="#d0433c"/></svg>`,
   sudoku: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#dcebdf"/><rect x="9" y="9" width="66" height="66" rx="6" fill="#1f2430"/>${["5 9", " 2 ", "7 4"].flatMap((r, i) => [...r].map((n, j) => `<rect x="${11.500 + j * 21}" y="${11.500 + i * 21}" width="19" height="19" rx="3" fill="${i === 1 && j === 1 ? "#f5b82e" : "#fff"}"/><text x="${21 + j * 21}" y="${26.500 + i * 21}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="16" fill="#1f2430">${n}</text>`)).join("")}</svg>`,
@@ -134,7 +139,7 @@ screens.home = () => {
   $("#app").onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset;
-    if (d.kind) go("setup", { kind: d.kind });
+    if (d.kind) go(FAMILY[d.kind]?.screen ?? "setup", { kind: d.kind });
     else if (d.to) go(d.to);
     else if (d.game) go("game", { id: d.game });
     else if (d.remove) sure("Stop this game?", "Remove it", () => { games = games.filter((g) => g.id !== d.remove); saveGames(); draw(); });
@@ -142,7 +147,7 @@ screens.home = () => {
   };
   leave = () => { $("#app").onclick = null; };
 };
-const packOf = (id) => PACKS.find((p) => p.id === id) ?? mine.find((p) => p.id === id);
+const packOf = (id) => id === "own" ? ownPack() : PACKS.find((p) => p.id === id) ?? mine.find((p) => p.id === id);
 const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surprise mix" : packOf(g.pack)?.title ?? g.title ?? "Family puzzle" : g.kind === "sudoku" ? `${LEVELS[g.level][0]} sudoku` : NAMES[g.kind];
 
 function more() {
@@ -155,8 +160,9 @@ function more() {
   });
 }
 
-screens.setup = ({ kind }) => {
-  const fam = FAMILY[kind]; let count = fam?.count;
+screens.own = ownScreen;
+screens.setup = ({ kind, pack: fixed }) => {
+  const fam = FAMILY[kind]; let count = fam?.count, place = 0;
   let mode = fam ? "turns" : "solo", pairs = 8, level = store.get("level", 0), chosen = [me];
   const what = {
     crossword: ["Fill it in at your own pace, with hints", "Take turns, one word at a time. Each right word scores a point"],
@@ -166,38 +172,42 @@ screens.setup = ({ kind }) => {
   }[kind] ?? [];
   const first = SEASONAL[window.SEASON], packs = [...PACKS].sort((a, b) => first.includes(b.id) - first.includes(a.id));
   const done = store.get("played", []);
-  app.innerHTML = `${bar(NAMES[kind])}<div class="pad">${fam ? `<p>${fam.what}</p>` : ""}<h2>Who is playing?</h2>${fam ? "" : `<div class="pick" id="mode"><button data-v="solo"><span>Just me</span><small>${what[0]}</small></button><button data-v="turns"><span>Together on this phone</span><small>${what[1]}</small></button></div>`}
+  app.innerHTML = `${bar(NAMES[kind])}<div class="pad">${fam ? `<p>${fam.what}</p>` : ""}${fam?.need ? `<button class="btn light" id="add">${fam.need === "year" ? "Add photos and events" : "Add photos"}</button>` : ""}${fam?.max === 1 ? "" : "<h2>Who is playing?</h2>"}${fam ? "" : `<div class="pick" id="mode"><button data-v="solo"><span>Just me</span><small>${what[0]}</small></button><button data-v="turns"><span>Together on this phone</span><small>${what[1]}</small></button></div>`}
     <div id="who" hidden><div class="pick two" id="people"></div><div class="row" style="margin-top:10px"><input type="text" id="extra" placeholder="Add a name" aria-label="Add a name" maxlength="16"><button class="btn light" id="plus" style="flex:none;width:auto">Add</button></div></div>
     ${kind === "memory" ? `<h2>How many pairs?</h2><div class="pick four" id="pairs">${[6, 8, 10, 12].map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div><button class="btn light" id="add">Use my own photos</button>` : ""}
-    ${fam ? `<h2>${fam.ask}</h2><div class="pick four" id="count">${fam.counts.map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div>` : ""}
+    ${fam?.levels ? `<h2>${fam.ask}</h2><div class="pick" id="place">${fam.levels.map((n, i) => `<button data-v="${i}">${n}</button>`).join("")}</div>` : ""}
+    ${fam?.counts ? `<h2>${fam.ask}</h2><div class="pick four" id="count">${fam.counts.map((n) => `<button data-v="${n}">${n}</button>`).join("")}</div>` : ""}
     ${kind === "sudoku" ? `<h2>How hard?</h2><div class="pick" id="level">${LEVELS.map(([n, t], i) => `<button data-v="${i}"><span>${n}</span><small>${t}</small></button>`).join("")}</div>` : ""}
-    ${kind === "crossword" ? `${AI ? `<h2>What should it be about?</h2><input type="text" id="topic" maxlength="80" placeholder="Any topic you like" aria-label="Topic" enterkeyhint="go"><button class="btn gold" id="write">Write my puzzle</button><p class="note">Claude, an AI, writes a brand new puzzle for you. That takes about half a minute.</p><h2>Or pick a theme</h2>` : `<h2>Pick a theme</h2>`}<button class="btn ${AI ? "light" : "gold"}" data-pack="surprise">Surprise me</button><div class="pick two" id="packs">${[...(AI ? mine : []), ...packs].map((p) => `<button data-pack="${p.id}">${esc(p.title)}${done.includes(p.id) ? "<small>Played</small>" : ""}</button>`).join("")}</div>` : `<button class="btn gold" id="start">Start</button>`}
-    <p class="note">${fam ? "What you answer stays on this phone and is gone when the game is finished." : "Is someone far away? Finish a game and send them the same one as a challenge."}</p></div>`;
+    ${kind === "crossword" && !fixed ? `${AI ? `<h2>What should it be about?</h2><input type="text" id="topic" maxlength="80" placeholder="Any topic you like" aria-label="Topic" enterkeyhint="go"><button class="btn gold" id="write">Write my puzzle</button><p class="note">Claude, an AI, writes a brand new puzzle for you. That takes about half a minute.</p><h2>Or pick a theme</h2>` : `<h2>Pick a theme</h2>`}<button class="btn ${AI ? "light" : "gold"}" data-pack="surprise">Surprise me</button><div class="pick two" id="packs">${[...(AI ? mine.filter((m) => !m.own) : []), ...packs].map((p) => `<button data-pack="${p.id}">${esc(p.title)}${done.includes(p.id) ? "<small>Played</small>" : ""}</button>`).join("")}</div>` : `<button class="btn gold" id="start">Start</button>`}
+    <p class="note">${fam ? fam.need ? "Your photos stay on this phone." : fam.levels ? "" : "What you answer stays on this phone and is gone when the game is finished." : "Is someone far away? Finish a game and send them the same one as a challenge."}</p></div>`;
   const press = (id, v) => $$(`#${id} button`).forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === String(v)));
   const drawPeople = () => {
-    $("#who").hidden = mode === "solo";
+    $("#who").hidden = mode === "solo" || fam?.max === 1;
     $("#people").innerHTML = people.map((p) => `<button data-p="${esc(p)}" aria-pressed="${chosen.includes(p)}">${esc(p)}</button>`).join("");
   };
-  press("mode", mode); press("pairs", pairs); press("level", level); press("count", count); drawPeople();
-  if (fam) $("#count").onclick = (e) => { const b = e.target.closest("button"); if (b) press("count", count = +b.dataset.v); };
-  else $("#mode").onclick = (e) => { const b = e.target.closest("button"); if (b) { press("mode", mode = b.dataset.v); drawPeople(); } };
+  press("mode", mode); press("pairs", pairs); press("level", level); press("count", count); press("place", place); drawPeople();
+  if (fam?.counts) $("#count").onclick = (e) => { const b = e.target.closest("button"); if (b) press("count", count = +b.dataset.v); };
+  if (fam?.levels) $("#place").onclick = (e) => { const b = e.target.closest("button"); if (b) press("place", place = +b.dataset.v); };
+  if (fam?.need) $("#add").onclick = () => go("photos", { need: fam.need });
+  if (!fam) $("#mode").onclick = (e) => { const b = e.target.closest("button"); if (b) { press("mode", mode = b.dataset.v); drawPeople(); } };
   $("#people").onclick = (e) => { const p = e.target.closest("button")?.dataset.p; if (!p) return; chosen = chosen.includes(p) ? chosen.filter((x) => x !== p) : [...chosen, p]; drawPeople(); };
   const plus = () => { const n = tidy($("#extra").value); if (!n) return; addPerson(n); if (!chosen.includes(n)) chosen.push(n); $("#extra").value = ""; drawPeople(); };
   $("#plus").onclick = plus;
   $("#extra").onkeydown = (e) => { if (e.key === "Enter") plus(); };
   const start = (pack) => {
     if (mode === "turns") plus();
-    const most = fam?.max ?? 4;
-    if (mode === "turns" && (chosen.length < 2 || chosen.length > most)) return toast(chosen.length < 2 ? "Pick at least two players." : most === 2 ? "Pick just two players." : `${most === 4 ? "Four" : "Eight"} players at most, please.`);
-    begin({ kind, pack, pairs, level, count, seed: newSeed(), players: mode === "solo" ? [me] : chosen });
+    const most = fam?.max ?? 4, least = fam?.min ?? 2;
+    if (most === 1) chosen = [me];
+    if (mode === "turns" && (chosen.length < least || chosen.length > most)) return toast(chosen.length < least ? least === 1 ? "Pick who is playing." : "Pick at least two players." : most === 2 ? "Pick just two players." : `${{ 4: "Four", 6: "Six", 8: "Eight" }[most]} players at most, please.`);
+    begin({ kind, pack, pairs, level: fam ? place : level, count, seed: newSeed(), players: mode === "solo" ? [me] : chosen });
   };
   if (kind === "memory") {
     $("#pairs").onclick = (e) => { const b = e.target.closest("button"); if (b) press("pairs", pairs = +b.dataset.v); };
     $("#add").onclick = () => go("photos");
   }
   if (kind === "sudoku") $("#level").onclick = (e) => { const b = e.target.closest("button"); if (b) { press("level", level = +b.dataset.v); store.set("level", level); } };
-  if (kind === "crossword") $(".pad").addEventListener("click", (e) => { const p = e.target.closest("[data-pack]")?.dataset.pack; if (p) start(p); });
-  if (AI && kind === "crossword") {
+  if (kind === "crossword" && !fixed) $(".pad").addEventListener("click", (e) => { const p = e.target.closest("[data-pack]")?.dataset.pack; if (p) start(p); });
+  if (AI && kind === "crossword" && !fixed) {
     const write = () => {
       const topic = $("#topic").value.trim(); if (!topic) return toast("Type a topic first.");
       if (mode === "turns" && chosen.length < 2) return toast("Pick at least two players.");
@@ -216,7 +226,7 @@ screens.setup = ({ kind }) => {
     $("#write").onclick = write;
     $("#topic").onkeydown = (e) => { if (e.key === "Enter") write(); };
   }
-  if (kind !== "crossword") $("#start").onclick = () => start();
+  if ($("#start")) $("#start").onclick = () => start(fixed);
 };
 
 /* ---------- making and finishing a game ---------- */
@@ -229,7 +239,7 @@ function puzzleFor(g) {
 }
 async function begin(o, replace = true) {
   const g = { id: Math.random().toString(36).slice(2), kind: o.kind, pack: o.pack, pairs: o.pairs, level: o.level, count: o.count, seed: o.seed, players: o.players, chal: o.chal ?? null, title: packOf(o.pack)?.title, now: 0, secs: 0 };
-  if (FAMILY[g.kind]) FAMILY[g.kind].start(g);
+  if (FAMILY[g.kind]) { photoMap = null; const no = await FAMILY[g.kind].start(g); if (no) return toast(no); }
   else if (g.kind === "wordle") {
     const used = store.get("words", []), word = () => ANSWERS[Math.floor(dice(g.seed)() * ANSWERS.length)];
     if (!g.chal) for (let i = 0; i < 300 && used.includes(word()); i++) g.seed = newSeed();
@@ -237,6 +247,7 @@ async function begin(o, replace = true) {
     store.set("words", [...used, word()].slice(-200));
     g.boards = g.players.map(() => []);
   } else if (g.kind === "crossword") {
+    if (g.pack === "own") g.entries = packOf("own").entries;
     g.p = puzzleFor(g);
     g.fill = g.p.solution.replace(/[A-Z]/g, " "); g.shown = []; g.wrong = []; g.points = g.players.map(() => 0);
     store.set("played", [...new Set([...store.get("played", []), g.pack])]);
@@ -273,6 +284,8 @@ const K = { s: "sudoku", c: "crossword", w: "wordle", m: "memory" };
 function makeLink(g, reply) {
   const o = { k: g.kind[0], s: g.seed, n: g.players[0], r: g.score, i: g.chal?.id ?? g.id };
   if (g.kind === "crossword") o.p = g.pack;
+  // Your own words travel inside the link, so the other phone can build the same puzzle.
+  if (packOf(g.pack)?.own) { o.p = "own"; o.e = (g.entries ?? packOf(g.pack).entries).map((e) => [e.word, e.clue]); if (g.gift) o.g = 1; }
   if (g.kind === "memory") o.q = g.pairs;
   if (g.kind === "sudoku") o.l = g.level;
   if (reply) { o.to = g.chal.name; o.tr = g.chal.score; }
@@ -281,16 +294,18 @@ function makeLink(g, reply) {
 }
 function readLink(text) {
   try {
-    const m = /#play=([\w-]{10,600})/.exec(text); if (!m) return null;
+    const m = /#play=([\w-]{10,6000})/.exec(text); if (!m) return null;
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
     const int = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
     const kind = K[o.k], name = tidy(o.n);
     if (!kind || !name || !int(o.s, 2 ** 31) || !int(o.r, 1e6)) return null;
-    if (kind === "crossword" && o.p !== "surprise" && !packOf(o.p) && !(AI && /^ai-[0-9a-f-]{36}$/.test(o.p))) return null;
+    let entries;
+    if (kind === "crossword" && o.p === "own") { entries = cleanOwn(o.e); if (entries.length < 5) return null; }
+    else if (kind === "crossword" && o.p !== "surprise" && !packOf(o.p) && !(AI && /^ai-[0-9a-f-]{36}$/.test(o.p))) return null;
     if (kind === "memory" && ![6, 8, 10, 12].includes(o.q)) return null;
     if (kind === "sudoku" && !int(o.l, 2)) return null;
     if (o.to != null && !int(o.tr, 1e6)) return null;
-    return { kind, seed: o.s, pack: o.p, pairs: o.q, level: o.l, name, score: o.r, id: String(o.i).slice(0, 20), to: o.to != null ? tidy(o.to) : null, toScore: o.tr };
+    return { kind, seed: o.s, pack: o.p, pairs: o.q, entries, gift: o.g === 1, level: o.l, name, score: o.r, id: String(o.i).slice(0, 20), to: o.to != null ? tidy(o.to) : null, toScore: o.tr };
   } catch { return null; }
 }
 async function sendLink(text, url) {
@@ -299,6 +314,12 @@ async function sendLink(text, url) {
   catch { ask(`<h2>Copy this link</h2><input type="text" readonly value="${esc(url)}" onfocus="this.select()"><button class="btn" value="no">Done</button>`); }
 }
 screens.challenge = (c) => {
+  if (c.entries) {
+    // Keep the received puzzle next to the ones this phone already knows.
+    const id = "own-" + c.id.replace(/\W/g, "") + c.seed;
+    mine = [{ id, title: `${c.gift ? c.name + "'s" : "Our"} crossword`, own: true, entries: c.entries }, ...mine.filter((m) => m.id !== id)].slice(0, 30); store.set("mine", mine);
+    c = { ...c, pack: id, entries: null };
+  }
   const g = { kind: c.kind, pack: c.pack, level: c.level };
   let head, text, button = "";
   if (c.to) {
@@ -311,6 +332,10 @@ screens.challenge = (c) => {
       addScore({ kind: c.kind, name: c.name, won: diff > 0, vs: true, detail: `${cap(detailOf(g, c.score))}, against ${c.to}` });
       addScore({ kind: c.kind, name: c.to, won: diff < 0, vs: true, detail: `${cap(detailOf(g, c.toScore))}, against ${c.name}` });
     }
+  } else if (c.gift) {
+    head = `${c.name} made a crossword for you!`;
+    text = `The words and clues are all ${c.name}'s own.`;
+    button = `<button class="btn gold" id="play">Play</button>`;
   } else {
     head = `${c.name} challenges you!`;
     text = `${c.kind === "crossword" ? `Crossword: ${titleOf(g)}` : titleOf(g)}. ${c.kind === "wordle" ? c.score > 6 ? `${c.name} could not find the word. Can you?` : `${c.name} found the word in ${plural(c.score, "guess").replace("guesss", "guesses")}.` : c.kind === "memory" ? `${c.name} found all ${c.pairs} pairs in ${plural(c.score, "turn")}.` : `${c.name} finished it in ${clock(c.score)}.`} You get exactly the same one.`;
@@ -318,7 +343,7 @@ screens.challenge = (c) => {
   }
   app.innerHTML = `${scene()}<div class="pad on-field"><h1>${esc(head)}</h1><p>${esc(text)}</p>${button}<button class="btn light" data-back>${button ? "Not now" : "Home"}</button></div>`;
   if (button) $("#play").onclick = () => {
-    const play = () => begin({ kind: c.kind, pack: c.pack, pairs: c.pairs, level: c.level, seed: c.seed, players: [me], chal: { name: c.name, score: c.score, id: c.id } });
+    const play = () => begin({ kind: c.kind, pack: c.pack, pairs: c.pairs, level: c.level, seed: c.seed, players: [me], chal: c.gift ? null : { name: c.name, score: c.score, id: c.id } });
     if (c.kind !== "crossword" || c.pack === "surprise" || packOf(c.pack)) return play();
     withCode(async () => { try { keep(await claude("fetch", { id: c.pack.slice(3) })); play(); } catch (e) { toast(e.message); } });
   };
@@ -331,7 +356,7 @@ const keyboard = (enter) => `<div class="keys">${ROWS.map((r, i) => `<div>${i ==
 screens.game = ({ id }) => {
   const g = games.find((x) => x.id === id);
   if (!g) return home();
-  const ui = { wordle, crossword, sudoku, memory, quiz, know }[g.kind](g);
+  const ui = { wordle, crossword, sudoku, memory, quiz, know, baby: quiz, where, timeline, bingo }[g.kind](g);
   ui.draw();
   const onKey = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !ui.key || $("#dialog").open) return;
@@ -350,9 +375,9 @@ function ending(g, title) {
   const el = $("#end");
   el.style.marginTop = "auto";
   el.innerHTML = `<div class="end"><h1>${esc(head)}</h1><p>${(g.kind === "wordle" ? [`The word was ${g.answer}`, ...lines] : lines).map(esc).join("<br>")}</p>
-    ${many ? "" : `<button class="btn gold" id="send">${g.chal ? `Send ${esc(g.chal.name)} the result` : "Challenge someone"}</button>`}<div class="row"><button class="btn light" id="again">Play again</button><button class="btn light" data-back>Home</button></div></div>`;
-  $("#again").onclick = () => go("setup", { kind: g.kind }, true);
-  if (!many) $("#send").onclick = () => sendLink(g.chal ? `I played your ${NAMES[g.kind]} challenge. See who won:` : `Can you beat me at ${NAMES[g.kind]}?`, makeLink(g, !!g.chal));
+    ${many || FAMILY[g.kind] ? "" : `<button class="btn gold" id="send">${g.chal ? `Send ${esc(g.chal.name)} the result` : "Challenge someone"}</button>`}<div class="row"><button class="btn light" id="again">Play again</button><button class="btn light" data-back>Home</button></div></div>`;
+  $("#again").onclick = () => go("setup", { kind: g.kind, pack: packOf(g.pack)?.own ? g.pack : undefined }, true);
+  if ($("#send")) $("#send").onclick = () => sendLink(g.chal ? `I played your ${NAMES[g.kind]} challenge. See who won:` : `Can you beat me at ${NAMES[g.kind]}?`, makeLink(g, !!g.chal));
   el.scrollIntoView({ block: "end" });
 }
 // A full screen between two players, so nobody peeks.
@@ -676,13 +701,36 @@ function shrink(file) {
     img.src = url;
   });
 }
-screens.photos = async () => {
-  app.innerHTML = `${bar("My photos")}<div class="pad"><p>These photos become the cards in Memory. They stay on this phone and are not sent anywhere.</p><button class="btn gold" id="add">Add photos</button><input type="file" id="file" accept="image/*" multiple hidden><div class="album" id="album"></div></div>`;
+const ASKS = { baby: "Tap a childhood photo and type who it is. Then it can be used in Who's the baby?", place: "Tap a photo and type where it was. Then it can be used in Where was this?", year: "Tap a photo and type the year. You can also add family events without a photo." };
+screens.photos = async ({ need } = {}) => {
+  app.innerHTML = `${bar("My photos")}<div class="pad"><p>${need ? ASKS[need] : "These photos become the cards in Memory. Tap a photo to add who, where or when, for the family games."}</p><button class="btn gold" id="add">Add photos</button><input type="file" id="file" accept="image/*" multiple hidden><div class="album" id="album"></div>
+    ${need === "year" ? `<h2>Family events</h2><div class="recent" id="events"></div><input type="text" id="what" maxlength="50" placeholder="What happened? Our wedding" aria-label="What happened"><input type="text" id="when" maxlength="4" inputmode="numeric" placeholder="Year" aria-label="Year"><button class="btn light" id="addevent">Add event</button>` : ""}<p class="note">Photos and events stay on this phone and are not sent anywhere.</p></div>`;
+  const yearOf = (v) => { const y = +String(v).trim(); return Number.isInteger(y) && y >= 1800 && y <= new Date().getFullYear() ? y : null; };
+  let photos = [];
   const load = async () => {
-    const photos = (await allPhotos()).reverse();
+    photos = (await allPhotos()).reverse(); photoMap = null;
     if (!$("#album")) return;
-    $("#album").innerHTML = photos.map((p) => `<div><img src="${esc(p.data)}" alt="Your photo"><button class="x" data-id="${p.id}" aria-label="Remove this photo">×</button></div>`).join("") || `<p class="note" style="grid-column:1/-1">No photos yet. Until you add some, Memory uses little pictures.</p>`;
+    $("#album").innerHTML = photos.map((p) => `<div><button class="open-photo" data-edit="${p.id}" aria-label="Say who, where or when"><img src="${esc(p.data)}" alt="Your photo"><span>${esc(need ? p[need] || { baby: "Who is it?", place: "Where?", year: "Which year?" }[need] : [p.baby, p.place, p.year].filter(Boolean).join(", "))}</span></button><button class="x" data-id="${p.id}" aria-label="Remove this photo">×</button></div>`).join("") || `<p class="note" style="grid-column:1/-1">No photos yet.${need ? "" : " Until you add some, Memory uses little pictures."}</p>`;
   };
+  const edit = (p) => {
+    const f = { baby: ["If it's a childhood photo: who is it?", "baby", 16], place: ["Where was it?", "place", 50], year: ["Which year?", "year", 4] }, order = need ? [need, ...Object.keys(f).filter((k) => k !== need)] : ["place", "year", "baby"];
+    ask(`<img class="shot small" src="${esc(p.data)}" alt="">${order.map((k) => `<label>${f[k][0]}<input type="text" id="f-${k}" maxlength="${f[k][2]}" value="${esc(p[k] ?? "")}"${k === "year" ? ' inputmode="numeric"' : ""} autocomplete="off"></label>`).join("")}<button class="btn" value="yes">Save</button><button class="btn light" value="no">Cancel</button>`, (d) => {
+      const y = $("#f-year", d).value.trim(), year = yearOf(y);
+      if (y && !year) toast("That year doesn't look right, so I left it out.");
+      photoDb("readwrite", (s) => s.put({ ...p, baby: tidy($("#f-baby", d).value), place: neat($("#f-place", d).value, 50), year })).then(load, (e) => toast(e.message));
+    });
+  };
+  if (need === "year") {
+    let events = store.get("events", []);
+    const drawEvents = () => { $("#events").innerHTML = events.map((e, i) => `<div class="entry"><span><b>${e.y}</b> ${esc(e.t)}</span><button class="x" data-del="${i}" aria-label="Remove this event">×</button></div>`).join(""); };
+    drawEvents();
+    $("#addevent").onclick = () => {
+      const t = neat($("#what").value, 50), y = yearOf($("#when").value);
+      if (!t) return toast("Type what happened."); if (!y) return toast("Type the year, such as 1975.");
+      events = [...events, { t, y }].sort((a, b) => a.y - b.y).slice(-60); store.set("events", events); $("#what").value = $("#when").value = ""; drawEvents();
+    };
+    $("#events").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) { events = events.filter((_, i) => i !== +b.dataset.del); store.set("events", events); drawEvents(); } };
+  }
   $("#add").onclick = () => $("#file").click();
   $("#file").onchange = async (e) => {
     const files = [...e.target.files].slice(0, 40), b = $("#add");
@@ -696,8 +744,8 @@ screens.photos = async () => {
     if (files.length) toast(problem || `${plural(n, "photo")} added.`);
     load();
   };
-  $("#album").onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) sure("Remove this photo?", "Remove it", () => photoDb("readwrite", (s) => s.delete(+b.dataset.id)).then(load)); };
-  load();
+  $("#album").onclick = (e) => { const v = e.target.closest("[data-edit]"); if (v) return edit(photos.find((p) => p.id === +v.dataset.edit)); const b = e.target.closest("[data-id]"); if (b) sure("Remove this photo?", "Remove it", () => photoDb("readwrite", (s) => s.delete(+b.dataset.id)).then(load)); };
+  await load();
 };
 
 screens.scores = () => {

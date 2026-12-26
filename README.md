@@ -3,7 +3,7 @@
 Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no server, no accounts, no tracking.
 
 - Names, photos and scores stay in the browser of each phone.
-- A challenge link holds the whole game (which puzzle, a first name and a score) after the `#`, so it is not sent to the web host.
+- A challenge link holds the whole game (which puzzle, a first name, a score, and for a home-made crossword its words and clues) after the `#`, so it is not sent to the web host.
 - The look follows the season. Try `?season=summer`.
 - Sudokus are made on the phone by `sudoku.js`. Each has one solution and never needs guessing. Changing that file changes the puzzles behind old challenge links.
 - The questions of the family games are in `family.js`.

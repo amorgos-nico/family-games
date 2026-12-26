@@ -113,10 +113,44 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
       assert.equal(own, 1); await p.waitForSelector(".end"); await p.shot("quiz-end"); await p.tap(".end [data-back]"); await p.shot("home-small"); await p.tap('[data-to="scores"]'); await p.wide("scores");
     },
     async knowEachOther() {
-      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.evaluate(() => scrollTo(0, 9999)); await p.shot("home-below"); await p.tap('[data-kind="know"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap('#count [data-v="5"]'); await p.tap("#start");
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-kind="know"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap('#count [data-v="5"]'); await p.tap("#start");
       for (const who of [0, 1]) { await p.tap(".pass button"); for (let i = 0; i < 5; i++) { if (!i) { await p.tap('[data-do="next"]'); assert.equal((await games(p))[0].step, 0); } await p.tap(`[data-k="mine"][data-o="0"]`); await p.tap(`[data-k="guess"][data-o="${who && i < 2 ? 1 : 0}"]`); if (!i && !who) await p.shot("know"); await p.tap('[data-do="next"]'); } }
       await p.tap(".pass button"); await p.shot("know-reveal"); for (let i = 0; i < 5; i++) await p.tap('[data-do="on"]');
       await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Ada wins/); assert.match(await p.innerText("#q h2"), /8 out of 10/); await p.shot("know-end"); await p.wide("know");
+    },
+    async familyPhotos() {
+      const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.evaluate(() => scrollTo(0, 9999)); await p.shot("home-below"); await p.wide("home");
+      await p.tap('[data-kind="baby"]'); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap("#start"); await p.waitForSelector("#toast.on"); assert.equal((await games(p)).length, 0);
+      await p.tap("#add"); const jpgs = await p.evaluate(() => ["teal", "tomato", "gold"].map((k) => { const c = document.createElement("canvas"); c.width = 600; c.height = 400; const x = c.getContext("2d"); x.fillStyle = k; x.fillRect(0, 0, 600, 400); x.fillStyle = "#fff"; x.fillRect(200, 100, 90, 200); return c.toDataURL("image/jpeg").split(",")[1]; }));
+      await p.setInputFiles("#file", jpgs.map((j, n) => ({ name: n + ".jpg", mimeType: "image/jpeg", buffer: Buffer.from(j, "base64") }))); await p.waitForFunction(() => document.querySelectorAll(".album img").length === 3);
+      for (const [i, who, place, year] of [[0, "Ben", "Lake <Garda>", "1975"], [1, "Cas", "Whitby", "1984"], [2, "", "Bath", "3000"]]) { await p.locator(".open-photo").nth(i).tap(); await p.fill("#f-baby", who); await p.fill("#f-place", place); await p.fill("#f-year", year); if (!i) await p.shot("photo-edit"); await p.tap('dialog [value="yes"]'); await p.waitForFunction(([i, w]) => document.querySelectorAll(".open-photo span")[i].textContent === (w || "Who is it?"), [i, who]); }
+      await p.shot("photos-baby"); await p.tap("[data-back]"); await p.tap('[data-kind="baby"]'); await p.fill("#extra", "Dee"); await p.tap("#plus"); await p.tap('#people [data-p="Ben"]'); await p.tap("#start"); await p.waitForSelector(".shot");
+      for (let r = 0; r < 2; r++) { const t = (await games(p))[0].rounds[r], right = t.opts.indexOf(t.right); await p.waitForFunction(() => document.querySelector(".shot").naturalWidth > 0); if (!r) await p.shot("baby"); for (let k = 0; !(await p.locator('[data-do="open"]').count()) && k < 5; k++) await p.locator(`[data-o="${(right + k) % t.opts.length}"]`).tap(); await p.tap('[data-do="open"]'); if (!r) await p.shot("baby-answer"); await p.tap('[data-do="on"]'); }
+      await p.waitForSelector(".end"); await p.tap(".end [data-back]");
+      await p.tap('[data-kind="where"]'); await p.shot("where-setup"); await p.fill("#extra", "Ben"); await p.tap("#plus"); await p.tap("#start");
+      await p.waitForTimeout(5600); assert((await games(p)).length === 1); assert.equal(await p.locator(".puzzle .off").count(), 3); await p.shot("where");
+      await p.tap('[data-p="1"]'); await p.shot("where-buzz"); await p.tap('[data-do="no"]'); assert(await p.locator('[data-p="1"]').isDisabled()); await p.tap('[data-p="0"]'); await p.tap('[data-do="yes"]'); assert.deepEqual((await games(p))[0].points, [3, 0]); await p.waitForTimeout(600); await p.shot("where-answer"); await p.tap('[data-do="on"]');
+      for (let i = 0; i < 2; i++) { await p.tap('[data-do="open"]'); await p.tap('[data-do="on"]'); } await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Ada wins/); await p.wide("where"); await p.tap(".end [data-back]");
+      await p.tap('[data-kind="timeline"]'); await p.tap("#add"); await p.fill("#what", "Our wedding"); await p.fill("#when", "75"); await p.tap("#addevent"); await p.waitForSelector("#toast.on"); await p.fill("#when", "1975"); await p.tap("#addevent"); await p.shot("events"); await p.wide("events"); await p.tap("[data-back]");
+      await p.tap('[data-kind="timeline"]'); await p.tap("#start"); await p.waitForSelector(".slot"); let g0 = (await games(p))[0]; const every = [...g0.deck, ...g0.line]; assert.equal(every.length, 8); assert.equal(every.filter((c) => c.photo != null).length, 2); assert(every.some((c) => c.t === "Our wedding"));
+      for (let i = 0; i < 7; i++) { const g = (await games(p))[0], c = g.deck[0]; let s = g.line.filter((x) => x.y <= c.y).length; if (i === 1) s = s ? 0 : g.line.length; await p.locator(`[data-s="${s}"]`).tap(); if (i === 3) { await p.waitForTimeout(500); await p.shot("timeline"); } if (i < 6) { const y = (await games(p))[0].line.map((x) => x.y); assert.deepEqual(y, [...y].sort()); } }
+      await p.waitForSelector(".end"); assert.equal(await p.locator("#send").count(), 0); assert.match(await p.innerText(".end p"), /[67] of 7 right/); await p.waitForTimeout(500); await p.shot("timeline-end"); await p.wide("timeline");
+    },
+    async ourCrossword() {
+      const p = await phone("Ada", "iPhone SE"); await p.hello(); await p.tap('[data-kind="own"]'); assert(await p.locator("#sendown").isDisabled());
+      for (const [w, c] of [["Biscuit", "The dog that ate the cake"], ["Cornwall", "Where we lost the tent"], ["Teapot", "Never without <b>it</b>"], ["Lasagne", "Every birthday, without fail"], ["Scooter", "Our first way to get around"], ["Été", "Summer, in French"], ["Allotment", "Where the marrows won"]]) { await p.fill("#word", w); await p.fill("#clue2", c); await p.tap("#addword"); }
+      await p.tap('[data-edit="0"]'); await p.fill("#clue2", "The dog who ate the wedding cake"); await p.tap("#addword"); await p.locator("#fit").scrollIntoViewIfNeeded(); await p.shot("own"); await p.wide("own"); await p.tap("#sendown"); const link = (await p.evaluate(() => shared)).url; console.log("own link length", link.length);
+      const c = await phone("Ben", "Pixel 7", link.slice(U.length)); await c.hello(); assert.match(await c.innerText("h1"), /Ada made a crossword for you/); await c.shot("own-gift"); await c.tap("#play"); await c.waitForSelector(".cross"); await c.shot("own-play");
+      const g = (await games(c))[0]; assert(g.p.words.length >= 5); assert(g.p.words.some((w) => w.clue === "The dog who ate the wedding cake")); await c.reload(); await c.tap("[data-game]");
+      for (const [i, l] of [...g.p.solution].entries()) if (l !== ".") { await c.locator(`[data-i="${i}"]`).click(); await c.locator(`.keys [data-key="${l}"]`).click(); }
+      await c.waitForSelector("#send"); await c.tap("#send"); const back = (await c.evaluate(() => shared)).url;
+      await p.goto("about:blank"); await p.goto(back); assert.match(await p.innerText("h1"), /Ben challenges you/); await p.tap("#play"); await p.waitForSelector(".cross"); assert.equal((await games(p))[0].p.solution, g.p.solution);
+      await p.tap("[data-back]"); await p.tap('[data-kind="own"]'); await p.tap("#playown"); await p.tap('[data-v="turns"]'); await p.fill("#extra", "Cas"); await p.tap("#plus"); await p.tap("#start"); await p.waitForSelector(".cross"); assert.equal((await games(p))[0].players.length, 2);
+    },
+    async walkingBingo() {
+      const p = await phone("Ada", "iPhone SE", "?season=winter"); await p.hello(); await p.tap('[data-kind="bingo"]'); await p.shot("bingo-setup"); await p.tap('#place [data-v="2"]'); await p.tap("#start"); await p.waitForSelector(".bingo");
+      assert.equal(new Set((await games(p))[0].cards.map((c) => c.t)).size, 9); for (const i of [0, 4, 8]) await p.locator(`.bingo [data-i="${i}"]`).tap(); assert.equal(await p.locator(".bingo .win").count(), 3); await p.shot("bingo"); await p.wide("bingo");
+      await p.reload(); await p.tap("[data-game]"); assert.equal(await p.locator(".bingo .win").count(), 3); await p.tap("#fin button"); await p.tap('dialog [value="yes"]'); await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Bingo/); assert.equal(await p.locator("#send").count(), 0);
     },
     async memory() {
       const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-to="photos"]');

@@ -1,6 +1,6 @@
 // Checks every theme: node dev/check.js
 const fs = require("fs"), vm = require("vm"), c = vm.createContext({});
-const src = ["words.js", "packs.js", "layout.js", "sudoku.js"].map((f) => fs.readFileSync(__dirname + "/../" + f, "utf8")).join("\n") + ";this.x={SUDOKU,ANSWERS,PACKS,SEASONAL,makePuzzle}";
+const src = ["words.js", "packs.js", "layout.js", "sudoku.js", "family.js"].map((f) => fs.readFileSync(__dirname + "/../" + f, "utf8")).join("\n") + ";this.x={ABOUT,toMe,toYou,wrongOnes,CHOICES,WORLD,SPOT,SUDOKU,ANSWERS,PACKS,SEASONAL,makePuzzle}";
 // The two helpers that sudoku.js borrows from app.js
 const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), dice = app.match(/function dice[\s\S]*?\n}/)[0], mix = app.match(/function shuffle.*/)[0];
 vm.runInContext(dice + "\n" + mix + "\n" + src, c);
@@ -45,4 +45,9 @@ for (const level of [0, 1, 2]) for (let s = 1; s <= 200; s++) {
   const r = rnd(s), w = v.map((x, i) => x || (r() < .3 ? +p.solution[i] : 0)); let h;
   while (w.includes(0)) { h = SUDOKU.next(w, 2); if (!h || +p.solution[h.i] !== h.n) { fail("bad hint", level, seed); break; } w[h.i] = h.n; }
 }
+const { ABOUT, toMe, toYou, wrongOnes, CHOICES, WORLD, SPOT } = c.x;
+for (const a of ABOUT) { if (/[{}]/.test(toMe(a.q) + toYou(a.q)) || a.wrong.length !== 6 || !a.q.endsWith("?")) fail("question", a.q); for (const w of a.wrong) { const o = wrongOnes(w, a.wrong, Math.random); if (o.length < 2 || o.includes(w)) fail("wrong answers", a.q, w, o); } }
+for (const x of CHOICES) if (x.pick.length !== 3) fail("choice", x.q);
+for (const x of WORLD) if (!x.t || !(x.y > 1900 && x.y < 2027)) fail("event", x);
+for (const s of ["christmas", "winter", "spring", "summer", "autumn"]) for (const l of ["land", "town", "sea"]) { const all = [...SPOT.any, ...SPOT[s], ...SPOT[l]].map((x) => x.t); if (new Set(all).size !== all.length || all.some((x) => !x)) fail("bingo", s, l, all.filter((x, i) => all.indexOf(x) !== i)); }
 console.log(PACKS.length, "themes,", words, "clues,", sudokus, "sudokus,", bad, "problems");
