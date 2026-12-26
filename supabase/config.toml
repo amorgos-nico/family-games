@@ -1,4 +1,4 @@
-# Read by the GitHub integration of Supabase: a push to main applies new migrations and deploys these functions.
+# Read by the GitHub integration of Supabase: a push to main applies new migrations and deploys these functions. See README.
 project_id = "family-games"
 
 [db]
