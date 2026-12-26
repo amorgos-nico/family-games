@@ -7,6 +7,7 @@ Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no accounts
 - The look follows the season. Try `?season=summer`.
 - Sudokus are made on the phone by `sudoku.js`. Each has one solution and never needs guessing. Changing that file changes the puzzles behind old challenge links.
 - The questions of the family games are in `family.js`.
+- The car park game is in `park.js`: the rules, the levels and the screens. The names and faces of its drivers are never in this code. They are filled in once under Who is who and kept behind the family code (`park_cast`), or on the phone when there is no album.
 - Crossword themes are in `packs.js`. Run `node dev/check.js` after a change, and `node dev/test.js` to play every game in a test browser.
 
 ## Invitation

@@ -3,7 +3,7 @@ import http from "node:http"; import fs from "node:fs"; import path from "node:p
 import { makeAlbum } from "../supabase/functions/album/handler.ts";
 const { chromium, devices } = createRequire(import.meta.url)("playwright"), root = path.join(import.meta.dirname, ".."), shots = path.join(import.meta.dirname, "shots"); fs.mkdirSync(shots, { recursive: true });
 const sql = postgres(process.env.DB, { prepare: false, max: 4, onnotice() {} }), h = makeAlbum(sql);
-for (const f of ["20261226150001_init", "20261226150002_album"]) await sql.unsafe(fs.readFileSync(`${root}/supabase/migrations/${f}.sql`, "utf8"));
+for (const f of ["20261226150001_init", "20261226150002_album", "20261226180000_park_cast"]) await sql.unsafe(fs.readFileSync(`${root}/supabase/migrations/${f}.sql`, "utf8"));
 const CODE = "tiger-maple-stone-cloud-ember-royal", setCode = async (c) => { const d = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("family:" + c.replace(/-/g, ""))))].map((b) => b.toString(16).padStart(2, "0")).join(""); await sql`insert into settings values ('family_code', ${d}) on conflict (key) do update set value = excluded.value`; };
 await setCode(CODE);
 const call = async (b) => { const r = await h(new Request("http://x", { method: "POST", body: JSON.stringify(b) })); return [r.status, await r.json()]; };
@@ -17,7 +17,7 @@ const b = await chromium.launch(), U = "http://localhost:8097/"; let bad = 0;
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, ok = { code: CODE };
 try {
   // The server on its own
-  for (const code of ["", "nope", "tigermaplestonecloudemberroyak", undefined, {}]) for (const action of ["list", "photos", "add", "remove"]) assert.equal((await call({ code, action, id: id(1), ids: [id(1)], data: "/9j/AAAA" }))[0], 403);
+  for (const code of ["", "nope", "tigermaplestonecloudemberroyak", undefined, {}]) for (const action of ["list", "photos", "add", "remove", "cast", "cast-save"]) assert.equal((await call({ code, action, id: id(1), ids: [id(1)], data: "/9j/AAAA" }))[0], 403);
   assert.equal((await call({ ...ok, action: "add", id: id(1), data: "iVBORw0KGgo=" }))[0], 400); assert.equal((await call({ ...ok, action: "add", id: "x' or 1=1", data: "/9j/AAAA" }))[0], 400);
   assert.equal((await call({ ...ok, action: "add", id: id(1), data: "/9j/" + "A".repeat(500_000) }))[0], 400);
   const same = await Promise.all([1, 1, 1].map(() => call({ ...ok, action: "add", id: id(1), data: "/9j/AAAA" }))); assert(same.every((r) => r[0] === 200)); assert.equal((await call({ ...ok, action: "list" }))[1].ids.length, 1);
@@ -50,6 +50,18 @@ try {
   await c.tap("[data-back]"); await c.tap('[data-to="photos"]'); await count(c, 3); await c.locator(".album .x").nth(1).tap(); await c.waitForFunction(() => /whole family/.test(document.querySelector("dialog").textContent)); await c.tap('dialog [value="yes"]'); await until(2); await count(c, 2);
   await a.reload(); await a.tap('[data-to="photos"]'); await count(a, 2); assert(!/Whitby/.test(await a.innerText(".album")));
   assert.deepEqual((await sql`select column_name as c from information_schema.columns where table_name = 'album_photos' order by 1`).map((r) => r.c), ["at", "data", "id"]);
+
+  // The car park: one phone sets a name and a face, the other gets them; a name set by the other does not undo the face
+  const bad2 = [{ role: "nobody", name: "X" }, { role: "crown", name: 5 }, { role: "crown", name: "x".repeat(41) }, { role: "crown", name: "X", face: "iVBORw0KGgo=" }, { role: "crown", name: "X", face: "/9j/" + "A".repeat(80_000) }];
+  for (const x of bad2) assert.equal((await call({ ...ok, action: "cast-save", ...x }))[0], 400);
+  await a.tap("[data-back]"); await a.tap('[data-kind="park"]'); await a.tap("#whois"); await a.fill("#famname", "Tester"); await a.fill('[data-name="0"]', "Ada"); await a.fill('[data-name="5"]', "Zoë");
+  await a.tap('[data-face="0"]'); await a.waitForSelector(".crop"); await a.shot("park-choose"); await a.setInputFiles(".crop input[type=file]", await pics(a, "tomato")); await a.waitForSelector(".frame canvas"); await a.waitForTimeout(200); await a.shot("park-crop"); await a.tap("#use"); await a.waitForSelector("#car-0 image", { state: "attached" }); await a.shot("park-cast"); await a.tap("#ready"); await a.waitForSelector("#duel"); await a.shot("park-hub");
+  assert.deepEqual((await sql`select role, name, face is not null as f from park_cast order by role`).map((r) => [r.role, r.name, r.f]), [["balloons", "Zoë", false], ["crown", "Ada", true], ["family", "Tester", false]]);
+  await c.tap("[data-back]"); await c.tap('[data-kind="park"]'); await c.waitForSelector("#car-0 image", { state: "attached" }); await c.waitForFunction(() => document.querySelector(".bar h2").textContent === "Tester Park");
+  await c.tap("#whois"); await c.fill('[data-name="0"]', "Adah"); await c.tap("#ready"); await c.waitForSelector("#duel"); assert.deepEqual((await sql`select name, length(face) > 500 as f from park_cast where role = 'crown'`)[0], { name: "Adah", f: true });
+  await a.reload(); await a.waitForFunction(() => cast.crown.name === "Adah"); assert.equal(await a.evaluate(() => Object.values(cast).some((x) => x.todo)), false);
+  assert.equal((await sql`select relrowsecurity as r from pg_class where relname = 'park_cast'`)[0].r, true);
+  await a.tap('[data-to="photos"]'); await c.tap("[data-back]"); await c.tap('[data-to="photos"]'); await count(c, 2);
 
   // The server sleeps: photos and games stay, a removal waits, an addition is sent later
   down = true; await c.reload(); await c.tap('[data-to="photos"]'); await count(c, 2); await c.setInputFiles("#file", await pics(c, "navy")); await count(c, 3); await c.waitForFunction(() => /Still to send: 1/.test(document.querySelector("#family").textContent)); await c.shot("album-asleep");

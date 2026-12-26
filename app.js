@@ -129,6 +129,7 @@ const icons = {
   sudoku: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#dcebdf"/><rect x="9" y="9" width="66" height="66" rx="6" fill="#1f2430"/>${["5 9", " 2 ", "7 4"].flatMap((r, i) => [...r].map((n, j) => `<rect x="${11.500 + j * 21}" y="${11.500 + i * 21}" width="19" height="19" rx="3" fill="${i === 1 && j === 1 ? "#f5b82e" : "#fff"}"/><text x="${21 + j * 21}" y="${26.500 + i * 21}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="16" fill="#1f2430">${n}</text>`)).join("")}</svg>`,
   crossword: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#1f2430"/>${[[0, 1, "F"], [1, 0, "J"], [1, 1, "O"], [1, 2, "Y"], [2, 1, "X"]].map(([r, c, l]) => `<rect x="${9 + c * 23}" y="${9 + r * 23}" width="21" height="21" rx="4" fill="#fff"/><text x="${19.5 + c * 23}" y="${25 + r * 23}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="16" fill="#1f2430">${l}</text>`).join("")}</svg>`,
   wordle: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#efe6d0"/>${["xygxx", "gxyxg", "ggggg"].map((r, i) => [...r].map((m, j) => `<rect x="${7 + j * 14.4}" y="${20 + i * 15}" width="12.500" height="12.500" rx="3" fill="${{ x: "#a9a596", y: "#d99a1b", g: "#2e7d4f" }[m]}"/>`).join("")).join("")}</svg>`,
+  park: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#4b5262"/><path d="M28 6v72M56 6v72" stroke="#fff" stroke-width="3" stroke-dasharray="9 6"/>${[["#d9468a", 14], ["#2e8b57", 42], ["#e07b1a", 70]].map(([k, x], i) => `<g transform="translate(${x} ${[50, 34, 56][i]})"><circle cy="-10" r="9" fill="#f3cda9"/><circle cx="-3" cy="-11" r="1.300"/><circle cx="3" cy="-11" r="1.300"/><path d="M-3-7q3 3 6 0" fill="none" stroke="#1f2430" stroke-width="1.300"/><rect x="-11" y="-3" width="22" height="14" rx="4" fill="${k}"/><circle cx="-7" cy="3" r="2" fill="#fff3b0"/><circle cx="7" cy="3" r="2" fill="#fff3b0"/></g>`).join("")}</svg>`,
   memory: `<svg viewBox="0 0 84 84"><rect width="84" height="84" rx="16" fill="#cfe3ee"/><g transform="rotate(-9 30 42)"><rect x="11" y="18" width="36" height="48" rx="7" fill="#d0433c"/><path d="M29 32l3 7 7 .6-5.400 4.800 1.700 7-6.300-3.800-6.300 3.800 1.700-7-5.400-4.800 7-.6z" fill="#ffd34d"/></g><g transform="rotate(8 56 44)"><rect x="38" y="20" width="36" height="48" rx="7" fill="#fff"/><circle cx="56" cy="38" r="7" fill="#e2a57c"/><path d="M43 61q0-14 13-14t13 14z" fill="#2f6d8f"/></g></svg>`,
 };
 
@@ -153,12 +154,12 @@ screens.home = () => {
   leave = () => { $("#app").onclick = null; };
 };
 const packOf = (id) => id === "own" ? ownPack() : PACKS.find((p) => p.id === id) ?? mine.find((p) => p.id === id);
-const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surprise mix" : packOf(g.pack)?.title ?? g.title ?? "Family puzzle" : g.kind === "sudoku" ? `${LEVELS[g.level][0]} sudoku` : NAMES[g.kind];
+const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surprise mix" : packOf(g.pack)?.title ?? g.title ?? "Family puzzle" : g.kind === "sudoku" ? `${LEVELS[g.level][0]} sudoku` : g.kind === "park" && g.count ? `${NAMES.park}, level ${g.count}` : NAMES[g.kind];
 
 function more() {
   ask(`<h2>More</h2>${window.INVITE ? `<button type="button" class="btn gold" id="invite-someone">Invite someone</button>` : ""}<label>Your name<input type="text" id="newname" maxlength="16" value="${esc(me)}"></label>
     <label>Got a challenge link? Paste it here<input type="text" id="pasted" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <button class="btn" value="yes">Done</button><p class="note">${inAlbum() ? "Family photos are shared with everyone who has the invitation. Your name and scores stay on this phone." : "Your name, photos and scores stay on this phone."} The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
+    <button class="btn" value="yes">Done</button><p class="note">${inAlbum() ? "Family photos are shared with everyone who has the invitation. Names and faces in the car park too. Your own name and scores stay on this phone." : "Your name, photos and scores stay on this phone."} The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
     const n = tidy($("#newname", d).value), c = readLink($("#pasted", d).value);
     if (n && n !== me) { me = n; store.set("me", me); addPerson(me); }
     if (c) go("challenge", c); else { if ($("#pasted", d).value.trim()) toast("I can't read that link."); show("home"); }
@@ -168,6 +169,8 @@ function more() {
 }
 
 screens.own = ownScreen;
+screens.park = parkScreen;
+screens.parkcast = castScreen;
 screens.setup = ({ kind, pack: fixed }) => {
   const fam = FAMILY[kind]; let count = fam?.count, place = 0;
   let mode = fam ? "turns" : "solo", pairs = 8, level = store.get("level", 0), chosen = [me];
@@ -272,22 +275,23 @@ async function begin(o, replace = true) {
   go("game", { id: g.id }, replace);
 }
 
-// score: lower is better, so two phones can compare
+// score: lower is better, except points in the car park, so two phones can compare
+const ahead = (kind, mine, theirs) => kind === "park" ? mine - theirs : theirs - mine;
 function finish(g, results, score) {
   games = games.filter((x) => x.id !== g.id); saveGames();
   g.done = true; g.results = results; g.score = score;
   if (g.chal) {
-    const r = results[0], c = g.chal, diff = c.score - score;
+    const r = results[0], c = g.chal, diff = ahead(g.kind, score, c.score);
     r.won = diff > 0; g.verdict = diff > 0 ? `You beat ${c.name}!` : diff < 0 ? `${c.name} wins this one` : `A draw with ${c.name}!`;
     addScore({ kind: g.kind, name: r.name, won: diff > 0, vs: true, detail: `${r.detail}, against ${c.name} (${detailOf(g, c.score)})` });
     addScore({ kind: g.kind, name: c.name, won: diff < 0, vs: true, detail: `${detailOf(g, c.score)}, against ${r.name}` });
   } else for (const r of results) addScore({ kind: g.kind, name: r.name, won: r.won, vs: g.players.length > 1, detail: r.detail });
 }
-const detailOf = (g, s) => g.kind === "wordle" ? s > 6 ? "not solved" : `solved in ${s}` : g.kind === "memory" ? plural(s, "turn") : clock(s);
+const detailOf = (g, s) => g.kind === "park" ? plural(s, "point") : g.kind === "wordle" ? s > 6 ? "not solved" : `solved in ${s}` : g.kind === "memory" ? plural(s, "turn") : clock(s);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /* ---------- challenge links: the whole game fits in the link ---------- */
-const K = { s: "sudoku", c: "crossword", w: "wordle", m: "memory" };
+const K = { s: "sudoku", c: "crossword", w: "wordle", m: "memory", p: "park" };
 function makeLink(g, reply) {
   const o = { k: g.kind[0], s: g.seed, n: g.players[0], r: g.score, i: g.chal?.id ?? g.id };
   if (g.kind === "crossword") o.p = g.pack;
@@ -331,7 +335,7 @@ screens.challenge = (c) => {
   const g = { kind: c.kind, pack: c.pack, level: c.level };
   let head, text, button = "";
   if (c.to) {
-    const diff = c.toScore - c.score, seen = store.get("replies", []), key = c.id + c.name;
+    const diff = ahead(c.kind, c.score, c.toScore), seen = store.get("replies", []), key = c.id + c.name;
     head = diff > 0 ? `${c.name} beat you!` : diff < 0 ? `You beat ${c.name}!` : `A draw with ${c.name}!`;
     if (c.to !== me) head = diff > 0 ? `${c.name} beat ${c.to}` : diff < 0 ? `${c.to} beat ${c.name}` : `${c.name} and ${c.to} drew`;
     text = `${titleOf(g)}. ${c.name}: ${detailOf(g, c.score)}. ${c.to}: ${detailOf(g, c.toScore)}.`;
@@ -346,7 +350,7 @@ screens.challenge = (c) => {
     button = `<button class="btn gold" id="play">Play</button>`;
   } else {
     head = `${c.name} challenges you!`;
-    text = `${c.kind === "crossword" ? `Crossword: ${titleOf(g)}` : titleOf(g)}. ${c.kind === "wordle" ? c.score > 6 ? `${c.name} could not find the word. Can you?` : `${c.name} found the word in ${plural(c.score, "guess").replace("guesss", "guesses")}.` : c.kind === "memory" ? `${c.name} found all ${c.pairs} pairs in ${plural(c.score, "turn")}.` : `${c.name} finished it in ${clock(c.score)}.`} You get exactly the same one.`;
+    text = `${c.kind === "crossword" ? `Crossword: ${titleOf(g)}` : titleOf(g)}. ${c.kind === "wordle" ? c.score > 6 ? `${c.name} could not find the word. Can you?` : `${c.name} found the word in ${plural(c.score, "guess").replace("guesss", "guesses")}.` : c.kind === "park" ? `${c.name} has ${plural(c.score, "point")}.` : c.kind === "memory" ? `${c.name} found all ${c.pairs} pairs in ${plural(c.score, "turn")}.` : `${c.name} finished it in ${clock(c.score)}.`} You get exactly the same one.`;
     button = `<button class="btn gold" id="play">Play</button>`;
   }
   app.innerHTML = `${scene()}<div class="pad on-field"><h1>${esc(head)}</h1><p>${esc(text)}</p>${button}<button class="btn light" data-back>${button ? "Not now" : "Home"}</button></div>`;
@@ -383,7 +387,7 @@ function ending(g, title) {
   const el = $("#end");
   el.style.marginTop = "auto";
   el.innerHTML = `<div class="end"><h1>${esc(head)}</h1><p>${(g.kind === "wordle" ? [`The word was ${g.answer}`, ...lines] : lines).map(esc).join("<br>")}</p>
-    ${many || FAMILY[g.kind] ? "" : `<button class="btn gold" id="send">${g.chal ? `Send ${esc(g.chal.name)} the result` : "Challenge someone"}</button>`}<div class="row"><button class="btn light" id="again">Play again</button><button class="btn light" data-back>Home</button></div></div>`;
+    ${many || (FAMILY[g.kind] && !FAMILY[g.kind].duel) ? "" : `<button class="btn gold" id="send">${g.chal ? `Send ${esc(g.chal.name)} the result` : "Challenge someone"}</button>`}<div class="row"><button class="btn light" id="again">Play again</button><button class="btn light" data-back>Home</button></div></div>`;
   $("#again").onclick = () => go("setup", { kind: g.kind, pack: packOf(g.pack)?.own ? g.pack : undefined }, true);
   if ($("#send")) $("#send").onclick = () => sendLink(g.chal ? `I played your ${NAMES[g.kind]} challenge. See who won:` : `Can you beat me at ${NAMES[g.kind]}?`, makeLink(g, !!g.chal));
   el.scrollIntoView({ block: "end" });
@@ -789,12 +793,13 @@ screens.scores = () => {
 
 /* ---------- start ---------- */
 function arrive() {
+  paintCast();
   const c = readLink(location.hash), bad = location.hash.startsWith("#play=") && !c;
   const family = ALBUM && location.hash.startsWith("#family=") ? window.INVITE || readFamily(location.hash) : "";
   history.replaceState({ to: "home", arg: {} }, "", address());
   if (c) go("challenge", c); else show("home");
   if (bad) toast("That challenge link doesn't work. Ask for a new one.");
-  joinByLink(family, () => { if ($(".tiles")) show("home"); });
+  Promise.resolve(joinByLink(family, () => { if ($(".tiles")) show("home"); })).then(syncCast).catch(() => {});
 }
 // See invite.js: nothing opens before this phone has its invitation.
 (window.invited ?? Promise.resolve()).then(() => {

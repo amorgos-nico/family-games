@@ -74,6 +74,7 @@ function freshFor(kind, all, n) {
 }
 
 const FAMILY = {
+  park: PARK, // see park.js
   quiz: {
     title: "Family quiz", min: 2, max: 8, counts: [2, 3, 4, 5], count: 3, ask: "How many questions each?",
     what: "Everyone answers a few questions about themselves in secret. Then you find out who knows who best.",

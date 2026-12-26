@@ -1,7 +1,8 @@
 // The shared family album. Every request needs the family code; there are no public addresses for photos.
 // deno-lint-ignore no-explicit-any
 type Any = any;
-const MAX_PHOTOS = 300, MAX_BASE64 = 400_000, BATCH = 10;
+const MAX_PHOTOS = 300, MAX_BASE64 = 400_000, BATCH = 10, MAX_FACE = 60_000;
+const ROLES = ["family", "crown", "mischief", "dinner", "chaos", "race", "balloons"];
 class Oops extends Error {}
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -37,6 +38,15 @@ export function makeAlbum(sql: Any) {
             if (n >= MAX_PHOTOS) throw new Oops("The family album is full. Remove a few photos first.");
             await q`insert into album_photos (id, data) values (${b.id}, decode(${b.data}, 'base64')) on conflict (id) do nothing`;
           });
+          return json({ ok: true });
+        }
+        // The drivers of the car park game: a name and a small face each. The last change wins.
+        case "cast": return json({ cast: (await sql`select role, name, translate(encode(face, 'base64'), E'\n', '') as face from park_cast order by role`).map((r: Any) => ({ role: r.role, name: r.name, face: r.face })) });
+        case "cast-save": {
+          const face = b.face ?? null;
+          if (!ROLES.includes(b.role) || typeof b.name !== "string" || b.name.length > 40) throw new Oops("Unknown request.");
+          if (face !== null && (typeof face !== "string" || face.length > MAX_FACE || face.length % 4 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(face))) throw new Oops("I can't use that photo.");
+          await sql`insert into park_cast (role, name, face) values (${b.role}, ${b.name}, decode(${face}::text, 'base64')) on conflict (role) do update set name = excluded.name, face = excluded.face, at = now()`;
           return json({ ok: true });
         }
         case "remove":

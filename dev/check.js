@@ -1,6 +1,6 @@
 // Checks every theme: node dev/check.js
 const fs = require("fs"), vm = require("vm"), c = vm.createContext({});
-const src = ["words.js", "packs.js", "layout.js", "sudoku.js", "family.js"].map((f) => fs.readFileSync(__dirname + "/../" + f, "utf8")).join("\n") + ";this.x={ABOUT,toMe,toYou,wrongOnes,CHOICES,WORLD,SPOT,SUDOKU,ANSWERS,PACKS,SEASONAL,makePuzzle}";
+const src = ["park.js", "words.js", "packs.js", "layout.js", "sudoku.js", "family.js"].map((f) => fs.readFileSync(__dirname + "/../" + f, "utf8")).join("\n") + ";this.x={PARKING,ABOUT,toMe,toYou,wrongOnes,CHOICES,WORLD,SPOT,SUDOKU,ANSWERS,PACKS,SEASONAL,makePuzzle}";
 // The two helpers that sudoku.js borrows from app.js
 const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), dice = app.match(/function dice[\s\S]*?\n}/)[0], mix = app.match(/function shuffle.*/)[0];
 vm.runInContext(dice + "\n" + mix + "\n" + src, c);
@@ -50,4 +50,16 @@ for (const a of ABOUT) { if (/[{}]/.test(toMe(a.q) + toYou(a.q)) || a.wrong.leng
 for (const x of CHOICES) if (x.pick.length !== 3) fail("choice", x.q);
 for (const x of WORLD) if (!x.t || !(x.y > 1900 && x.y < 2027)) fail("event", x);
 for (const s of ["christmas", "winter", "spring", "summer", "autumn"]) for (const l of ["land", "town", "sea"]) { const all = [...SPOT.any, ...SPOT[s], ...SPOT[l]].map((x) => x.t); if (new Set(all).size !== all.length || all.some((x) => !x)) fail("bingo", s, l, all.filter((x, i) => all.indexOf(x) !== i)); }
+// The car park: after every move the board is full, settled and playable, and the same moves give the same game.
+const { PARKING } = c.x; let parks = 0;
+for (let n = 0; n <= 70; n++) for (let s = 1; s <= 4; s++) {
+  const a = { seed: n * 1000 + s, count: n || undefined }, b = { ...a }, r = rnd(s + n); PARKING.start(a); PARKING.start(b); parks++;
+  while (a.left && !PARKING.won(a)) {
+    const all = [...PARKING.moves(a.board), ...[...a.board.keys()].filter((i) => a.board[i] >= 10).map((i) => [i])], m = all[Math.floor(r() * all.length)], before = a.points;
+    if (!PARKING.move(a, ...m) || !PARKING.move(b, ...m)) { fail("park: refused", n, m); break; }
+    if (a.board.length !== 56 || a.board.some((v) => v == null || !(a.cars.includes(v) || (v >= 10 && v < 16))) || PARKING.groups(a.board).length || !PARKING.moves(a.board).length || a.points < before) { fail("park: board", n, s); break; }
+  }
+  if (JSON.stringify(a) !== JSON.stringify(b)) fail("park: not repeatable", n, s);
+}
+console.log(parks, "car parks");
 console.log(PACKS.length, "themes,", words, "clues,", sudokus, "sudokus,", bad, "problems");

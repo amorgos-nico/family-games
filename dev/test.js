@@ -1,12 +1,12 @@
-// Plays every game in a browser: node dev/test.js (needs Playwright)
+// Plays every game in a browser: node dev/test.js [names of tests] (needs Playwright)
 const { chromium, devices } = require("playwright"), http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
 const root = path.join(__dirname, ".."), shots = path.join(__dirname, "shots"); fs.mkdirSync(shots, { recursive: true });
 const type = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png" };
 const srv = http.createServer((q, s) => { const f = path.join(root, q.url.split(/[?#]/)[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { "Content-Type": type[path.extname(f)] || "text/plain" }); s.end(f.endsWith("config.js") ? "" : fs.readFileSync(f)); });
-const U = "http://localhost:8099/";
+const PORT = +process.env.PORT || 8099, U = `http://localhost:${PORT}/`;
 const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games") || "[]"));
 (async () => {
-  await new Promise((r) => srv.listen(8099, r));
+  await new Promise((r) => srv.listen(PORT, r));
   const b = await chromium.launch(), errors = [];
   const phone = async (name, dev, q = "") => {
     const c = await b.newContext({ ...devices[dev], defaultBrowserType: undefined }), p = await c.newPage();
@@ -21,6 +21,13 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
   };
   const type = async (p, w) => { for (const l of w) await p.tap(`.keys [data-key="${l}"]`); };
   const solveWord = async (p) => { const g = (await games(p))[0]; await type(p, g.answer); await p.tap('[data-key="Enter"]'); };
+  // The car park: slide with a finger, tap a square, wait until everything stands still
+  const spot = (p, i) => p.evaluate((i) => { const b = document.querySelector("#grid").getBoundingClientRect(); return [b.left + (i % 7 + .5) * b.width / 7, b.top + (Math.floor(i / 7) + .5) * b.height / 8]; }, i);
+  const swipe = async (p, i, j) => { const [x, y] = await spot(p, i), [u, v] = await spot(p, j); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(u, v, { steps: 4 }); await p.mouse.up(); };
+  const tapCell = async (p, i) => { const [x, y] = await spot(p, i); await p.touchscreen.tap(x, y); };
+  const idle = (p) => p.waitForFunction(() => document.querySelector("#grid").getAttribute("aria-busy") !== "true" && !document.querySelector(".shout"), null, { timeout: 15000 });
+  const slide = async (p) => { const m = await p.evaluate(() => PARKING.moves(games[0].board)[0]); await swipe(p, ...m); };
+  const only = process.argv.slice(2);
   const jobs = {
     async wordleChallenge() {
       const a = await phone("Ada", "iPhone 13"); await a.shot("hello"); await a.hello(); await a.shot("home"); await a.wide("home");
@@ -156,6 +163,30 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
       assert.equal(new Set((await games(p))[0].cards.map((c) => c.t)).size, 9); for (const i of [0, 4, 8]) await p.locator(`.bingo [data-i="${i}"]`).tap(); assert.equal(await p.locator(".bingo .win").count(), 3); await p.shot("bingo"); await p.wide("bingo");
       await p.reload(); await p.tap("[data-game]"); assert.equal(await p.locator(".bingo .win").count(), 3); await p.tap("#fin button"); await p.tap('dialog [value="yes"]'); await p.waitForSelector(".end"); assert.match(await p.innerText(".end h1"), /Bingo/); assert.equal(await p.locator("#send").count(), 0);
     },
+    async parkLevel() {
+      const p = await phone("Ada", "iPhone SE"); await p.hello(); await p.tap('[data-kind="park"]'); await p.shot("park-hub-small"); await p.wide("park"); await p.tap("#level"); await p.waitForSelector(".tile-car"); await p.shot("park-level"); await p.wide("park level");
+      assert.equal(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, "the car park fits the screen");
+      await slide(p); assert.equal(await p.evaluate(() => games[0].turn), 1); await idle(p);
+      // a slide without a match goes back and costs nothing
+      const no = await p.evaluate(() => { const b = games[0].board, ok = new Set(PARKING.moves(b).map(String)); for (let i = 0; i < 56; i++) if (i % 7 < 6 && !ok.has(String([i, i + 1]))) return i; }); await swipe(p, no, no + 1); await p.waitForTimeout(600); assert.equal(await p.evaluate(() => games[0].turn), 1);
+      // every bonus, one by one
+      for (const v of [10, 11, 12, 13, 14, 15]) { await p.evaluate((v) => { const g = games[0]; g.board[24] = v; g.left = 9; g.goal.forEach((x) => { x[1] = 90; }); saveGames(); }, v); await p.reload(); await p.tap("[data-game]"); await p.waitForSelector(".tile-car.bonus"); await tapCell(p, 24); await p.waitForSelector(".shout"); await p.waitForTimeout(150); await p.shot("park-bonus-" + v); await idle(p); assert.equal(await p.evaluate(() => [...document.querySelectorAll(".tile-car:not(.off)")].length), 56); assert(await p.evaluate(() => games[0].left) < 9); }
+      // out of moves, five more, and won
+      await p.evaluate(() => { games[0].left = 0; saveGames(); }); await p.reload(); await p.tap("[data-game]"); await p.waitForSelector("#more5"); await p.shot("park-lost"); await p.tap("#more5"); assert.match(await p.innerText("#goals"), /5/);
+      await p.evaluate(() => { games[0].goal.forEach((x) => { x[1] = 0; }); saveGames(); }); await p.reload(); await p.tap("[data-game]"); await p.waitForSelector("#next"); await p.shot("park-won"); await p.wide("park won"); await p.tap("#next"); await p.waitForSelector(".tile-car"); assert.equal(await p.evaluate(() => store.get("park").level + games[0].count), 4);
+      await p.evaluate(() => begin({ kind: "park", count: 6, seed: 5, players: [me] })); await p.waitForSelector(".bay.snow"); await p.waitForTimeout(200); await p.shot("park-snow"); assert.equal(await p.evaluate(() => games.filter((g) => g.kind === "park").length), 1);
+      await p.tap("[data-back]"); assert.match(await p.innerText(".open"), /level 6/);
+    },
+    async parkDuel() {
+      const a = await phone("Ada", "iPhone 13"); await a.hello(); await a.tap('[data-kind="park"]'); await a.tap("#duel"); await a.shot("park-setup"); await a.tap("#start"); await a.waitForSelector(".tile-car"); const seed = await a.evaluate(() => [games[0].seed, games[0].board.join()]);
+      for (let i = 0; i < 20; i++) { if (i === 3) await a.shot("park-play"); await slide(a); await idle(a); } await a.waitForSelector("#send"); await a.shot("park-end"); const mine = await a.evaluate(() => scores[0].detail); await a.tap("#send"); const link = (await a.evaluate(() => shared)).url;
+      const c = await phone("Ben", "Pixel 7", link.slice(U.length)); await c.hello(); assert((await c.innerText(".pad")).includes(mine)); await c.shot("park-challenge"); await c.tap("#play"); await c.waitForSelector(".tile-car"); assert.deepEqual(await c.evaluate(() => [games[0].seed, games[0].board.join()]), seed); assert.equal(await c.evaluate(() => games[0].goal), null);
+      await c.evaluate(() => { games[0].points = 99999; games[0].left = 0; saveGames(); }); await c.reload(); await c.tap("[data-game]"); await c.waitForSelector("#send"); assert.match(await c.innerText(".end h1"), /You beat Ada/); await c.tap("#send"); const back = (await c.evaluate(() => shared)).url;
+      await a.goto("about:blank"); await a.goto(back); assert.match(await a.innerText("h1"), /Ben beat you/);
+      await a.tap("[data-back]"); await a.tap('[data-kind="park"]'); await a.tap("#duel"); await a.fill("#extra", "Ben"); await a.tap("#plus"); await a.tap("#start"); await a.waitForSelector(".tile-car"); const first = await a.evaluate(() => games[0].board.join());
+      await a.evaluate(() => { games[0].points = 500; games[0].left = 0; saveGames(); }); await a.reload(); await a.tap("[data-game]"); await a.waitForSelector(".pass"); await a.tap(".pass button"); assert.equal(await a.evaluate(() => games[0].board.join()), first);
+      await a.evaluate(() => { games[0].points = 700; games[0].left = 0; saveGames(); }); await a.reload(); await a.tap("[data-game]"); await a.waitForSelector(".end"); assert.match(await a.innerText(".end h1"), /Ben wins/); await a.tap("[data-back]"); await a.tap('[data-to="scores"]'); await a.wide("scores with park");
+    },
     async memory() {
       const p = await phone("Ada", "iPhone 13"); await p.hello(); await p.tap('[data-to="photos"]');
       const jpg = await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "teal"; x.fillRect(0, 0, 900, 600); return c.toDataURL("image/jpeg").split(",")[1]; });
@@ -168,6 +199,6 @@ const games = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("fg.games"
     },
     async seasons() { for (const s of ["winter", "spring", "summer", "autumn"]) { const p = await phone("Ada", "iPhone 13", "?season=" + s); await p.hello(); await p.shot("home-" + s); await p.context().close(); } },
   };
-  const out = await Promise.allSettled(Object.entries(jobs).map(async ([n, f]) => { try { await f(); console.log("ok  ", n); } catch (e) { console.log("FAIL", n, e.message.slice(0, 600)); throw e; } }));
+  const out = await Promise.allSettled(Object.entries(jobs).filter(([n]) => !only.length || only.includes(n)).map(async ([n, f]) => { try { await f(); console.log("ok  ", n); } catch (e) { console.log("FAIL", n, e.message.slice(0, 600)); throw e; } }));
   console.log("page errors:", errors); await b.close(); srv.close(); process.exit(out.some((o) => o.status === "rejected") || errors.length ? 1 : 0);
 })();
