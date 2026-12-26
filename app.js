@@ -84,7 +84,7 @@ const clock = (s) => s < 60 ? plural(s, "second") : plural(Math.round(s / 60), "
 const screens = {};
 let leave = () => {};
 // The invitation stays in the address, so that "Add to Home Screen" takes it along.
-const address = () => location.pathname + location.search + (location.hash.startsWith("#family=") ? location.hash : window.INVITE ? "#family=" + window.INVITE : "");
+const address = () => location.pathname + location.search + (window.INVITE ? "#family=" + window.INVITE : location.hash.startsWith("#family=") ? location.hash : "");
 function go(to, arg = {}, replace = false) {
   history[replace ? "replaceState" : "pushState"]({ to, arg }, "", address());
   show(to, arg);
@@ -156,13 +156,15 @@ const packOf = (id) => id === "own" ? ownPack() : PACKS.find((p) => p.id === id)
 const titleOf = (g) => g.kind === "crossword" ? g.pack === "surprise" ? "Surprise mix" : packOf(g.pack)?.title ?? g.title ?? "Family puzzle" : g.kind === "sudoku" ? `${LEVELS[g.level][0]} sudoku` : NAMES[g.kind];
 
 function more() {
-  ask(`<h2>More</h2><label>Your name<input type="text" id="newname" maxlength="16" value="${esc(me)}"></label>
+  ask(`<h2>More</h2>${window.INVITE ? `<button type="button" class="btn gold" id="invite-someone">Invite someone</button>` : ""}<label>Your name<input type="text" id="newname" maxlength="16" value="${esc(me)}"></label>
     <label>Got a challenge link? Paste it here<input type="text" id="pasted" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <button class="btn" value="yes">Done</button><p class="note">${inAlbum() ? "Family photos are shared with everyone who has the invitation. Your name and scores stay on this phone." : "Your name, photos and scores stay on this phone."} The puzzles were written by Claude, an AI.${AI ? " If you ask for a new puzzle, only your topic is sent." : ""}</p>`, (d) => {
     const n = tidy($("#newname", d).value), c = readLink($("#pasted", d).value);
     if (n && n !== me) { me = n; store.set("me", me); addPerson(me); }
     if (c) go("challenge", c); else { if ($("#pasted", d).value.trim()) toast("I can't read that link."); show("home"); }
   });
+  const b = $("#invite-someone");
+  if (b) b.onclick = () => { $("#dialog").close(); sendInvitation(); };
 }
 
 screens.own = ownScreen;
@@ -318,6 +320,7 @@ async function sendLink(text, url) {
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Copied. Paste it in a message."); }
   catch { ask(`<h2>Copy this link</h2><input type="text" readonly value="${esc(url)}" onfocus="this.select()"><button class="btn" value="no">Done</button>`); }
 }
+const sendInvitation = () => sendLink("You're invited to our Family Games! Tap this link once and you're in. Please keep it within the family.", location.origin + location.pathname + "#family=" + window.INVITE);
 screens.challenge = (c) => {
   if (c.entries) {
     // Keep the received puzzle next to the ones this phone already knows.
@@ -787,7 +790,7 @@ screens.scores = () => {
 /* ---------- start ---------- */
 function arrive() {
   const c = readLink(location.hash), bad = location.hash.startsWith("#play=") && !c;
-  const family = ALBUM && location.hash.startsWith("#family=") ? readFamily(location.hash) : "";
+  const family = ALBUM && location.hash.startsWith("#family=") ? window.INVITE || readFamily(location.hash) : "";
   history.replaceState({ to: "home", arg: {} }, "", address());
   if (c) go("challenge", c); else show("home");
   if (bad) toast("That challenge link doesn't work. Ask for a new one.");

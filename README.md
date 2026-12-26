@@ -15,6 +15,7 @@ Crosswords, sudoku, Wordle and Memory for a phone. A plain web page: no accounts
 
 - The check compares the code with `FAMILY_PRINT` in `config.js` and needs no server. Leave it empty to open the games to everyone.
 - This code is public, so the door keeps passers-by out and no more. The photos and Claude are guarded by the server, which checks the code itself.
+- A phone that is in can pass the link on: More, Invite someone.
 - An iPhone app on the home screen has its own storage. The invitation stays in the address, so adding the game to the home screen takes it along; an older icon asks for the link once.
 - A new code means a new `*_family_code.sql` and the same fingerprint in `config.js`. `node dev/invite-test.js` checks that they match and tries the door.
 

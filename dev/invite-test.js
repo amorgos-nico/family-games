@@ -27,11 +27,17 @@ const srv = http.createServer((q, s) => {
     await paste(p, `Come and play! ${U}#family=${CODE} See you soon`); await opened(p, "#name");
     assert(p.url().endsWith("#family=" + plain)); // so that the home screen takes it along
     await p.fill("#name", "Ada"); await p.click("form button"); await p.waitForSelector(".tiles"); assert.match(await p.innerText(".foot"), /Family photos/);
-    await p.reload(); await opened(p, ".tiles"); console.log("ok   door, wrong link, pasted message");
+    await p.evaluate(() => { navigator.share = async (d) => { window.shared = d; }; }); await p.tap("[data-more]"); await p.screenshot({ path: shots + "/invite-more.png" }); await p.tap("#invite-someone"); await p.waitForFunction(() => window.shared); assert.equal((await p.evaluate(() => shared)).url, U + "#family=" + plain);
+    await p.reload(); await opened(p, ".tiles");
+    const L = U + "#family=" + CODE, good = [L, `  ${L}  `, L + ".", `Tap this: ${L} bye`, `You're invited!\n${L}\nOn an iPhone: open it in Safari.`, L + "On an iPhone", L.replace("stone-", "stone-\n"), L.replace("#", "%23"), L.replace("#", "%23").replace("=", "%3D"), L.replace("#", "%2523"), L.toUpperCase(), CODE, plain, `The code is ${CODE}. Enjoy`, L.replace(/-/g, "\u2011"), `<${L}>`, `[link](${L})`, U + "?x=1#family=" + CODE];
+    for (const t of good) { const q = await phone(U); await shut(q); await paste(q, t); await opened(q, "#name").catch(() => assert.fail("refused: " + t)); await q.context().close(); }
+    for (const [t, say] of [[U, /invitation is missing/], [U + "meals/", /invitation is missing/], [L.slice(0, -3), /Copy the whole link again/], [U + "#family=aaaa-bbbb-cccc-dddd-eeee", /ask for the new one/], ["", /Paste the invitation/], ["hello", /isn't the invitation/]]) { const q = await phone(U); await paste(q, t); await q.waitForFunction((r) => new RegExp(r).test(document.querySelector("#invite .no").textContent), say.source); if (t === U) await q.screenshot({ path: shots + "/invite-plain.png" }); await q.context().close(); }
+    for (const h of [CODE + "%20bye", CODE + "."]) { const q = await phone(U + "#family=" + h); await opened(q, "#name"); assert(q.url().endsWith("=" + plain)); await q.context().close(); }
+    console.log("ok   door, wrong link, pasted message");
 
     // The same phone is in everywhere; the home screen app starts empty but with the same address
     await p.goto(U + "meals/"); await opened(p, "text=I plan the meals"); await p.goto(U + "mystery/"); await opened(p, "text=Start a new game");
-    p = await phone(U + "#family=" + plain); await opened(p, "#name"); p = await phone(U + "#family=" + CODE); await opened(p, "#name"); assert(p.url().endsWith(CODE));
+    p = await phone(U + "#family=" + plain); await opened(p, "#name"); p = await phone(U + "#family=" + CODE); await opened(p, "#name"); assert(p.url().endsWith(plain));
     p = await phone(U + "#family=old-old-old-old-old-old"); await shut(p); assert.match(await p.innerText("#invite .no"), /any more/);
     await p.evaluate((h) => { location.hash = h; }, "#family=" + CODE); await opened(p, "#name"); console.log("ok   link, home screen, old link");
 
