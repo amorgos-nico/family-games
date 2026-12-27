@@ -189,11 +189,14 @@ function quiz(g) {
     $("#chip").textContent = `${g.step + 1} of ${mine.length}`;
     if (!seen) {
       $("#q").innerHTML = "";
-      return passTo(who, `Answer ${plural(mine.length - g.step, "question")} about yourself. Don't let the others see!`, () => { seen = true; draw(); });
+      own = !!a.draft?.own; return passTo(who, `Answer ${plural(mine.length - g.step, "question")} about yourself. Don't let the others see!`, () => { seen = true; draw(); });
     }
     $("#q").innerHTML = own
       ? `<p class="note">${esc(who)}, only you can see this</p><h2>Your own question</h2><p>Write it the way you would ask it out loud.</p><input type="text" id="own" maxlength="100" placeholder="Where did I lose my shoes?" aria-label="Your question"><input type="text" id="ans" maxlength="60" placeholder="The right answer" aria-label="The right answer"><input type="text" id="w1" maxlength="60" placeholder="A wrong answer" aria-label="A wrong answer"><input type="text" id="w2" maxlength="60" placeholder="Another wrong answer" aria-label="Another wrong answer"><button class="btn" data-do="save">Save</button><button class="btn light" data-do="own">Back to the other question</button>`
       : `<p class="note">${esc(who)}, only you can see this</p><h2>${esc(toYou(ABOUT[a.q].q))}</h2><input type="text" id="ans" maxlength="60" aria-label="Your answer" placeholder="A short answer" autocomplete="off" enterkeyhint="next"><button class="btn" data-do="save">${g.step + 1 < mine.length ? "Next question" : "Done"}</button><div class="row"><button class="btn light" data-do="swap">Another question</button><button class="btn light" data-do="own">Write my own</button></div>`;
+    // What is half typed is kept too, for when someone goes back or the phone rings.
+    if (a.draft && a.draft.own === own) $$("#q input").forEach((x) => { x.value = a.draft[x.id] ?? ""; });
+    $$("#q input").forEach((x) => x.oninput = () => { a.draft = { own, ...Object.fromEntries($$("#q input").map((i) => [i.id, i.value])) }; });
     $$("#q input").forEach((x) => x.onkeydown = (e) => { if (e.key === "Enter") act("save"); });
   };
   const makeRounds = () => {
@@ -223,7 +226,7 @@ function quiz(g) {
   const act = (what) => {
     const list = g.asks?.[g.now], a = list?.[g.step];
     if (what === "own") own = !own;
-    else if (what === "swap") { const used = list.map((x) => x.q), left = ABOUT.map((_, i) => i).filter((i) => !used.includes(i)); a.q = left[Math.floor(Math.random() * left.length)]; }
+    else if (what === "swap") { const used = list.map((x) => x.q), left = ABOUT.map((_, i) => i).filter((i) => !used.includes(i)); delete a.draft; a.q = left[Math.floor(Math.random() * left.length)]; }
     else if (what === "save") {
       const v = neat($("#ans").value); if (!v) return toast("Type an answer first.");
       if (own) {
@@ -232,7 +235,7 @@ function quiz(g) {
         if (new Set([v, ...wrong].map((x) => x.toLowerCase())).size < 3) return toast("The answers have to be different.");
         a.own = /[?!]$/.test(q) ? q : q + "?"; a.wrong = wrong;
       }
-      a.a = v; own = false;
+      a.a = v; own = false; delete a.draft;
       if (++g.step === list.length) { g.step = 0; g.now++; seen = false; if (g.now === n) { makeRounds(); saveIfOpen(g); return passToAll(); } }
     } else if (what === "open") { const t = g.rounds[g.r]; g.open = true; for (const v of voters()) if (t.opts[g.votes[v]] === t.right) g.points[v]++; }
     else if (what === "redo") g.votes = {};

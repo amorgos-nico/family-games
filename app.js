@@ -13,9 +13,40 @@ const store = {
 };
 let me = store.get("me", ""), people = store.get("people", []);
 let games = store.get("games", []), scores = store.get("scores", []);
-const saveGames = () => store.set("games", games = games.slice(0, 12));
-function addPerson(n) { if (n && !people.includes(n)) { people = [...people, n].slice(-12); store.set("people", people); } }
-function addScore(x) { scores = [{ at: Date.now(), ...x }, ...scores].slice(0, 400); store.set("scores", scores); }
+// The games can be open twice on one phone: in two tabs, or in the browser and on the home screen. So saving never writes
+// a whole list over the other one. The other window's games stay, except those that were finished or removed ("gone").
+// `rev` counts the saves of a game: whoever has the lower number is behind, and takes over the newer version.
+let playing = null, known = games.map((g) => g.id), warned = false;
+function meet() {
+  const theirs = store.get("games", []), mine = new Map(games.map((g) => [g.id, g]));
+  const gone = [...new Set([...store.get("gone", []), ...known.filter((id) => !mine.has(id))])].slice(-80);
+  let behind = false;
+  games = [...games.filter((g) => !theirs.some((t) => t.id === g.id)), ...theirs.map((t) => {
+    const m = mine.get(t.id); if (m && (t.rev ?? 0) <= (m.rev ?? 0)) return m;
+    if (m && m === playing) behind = true;
+    return t;
+  })].filter((g) => !gone.includes(g.id)).slice(0, 30);
+  known = games.map((g) => g.id);
+  if (playing && mine.has(playing.id) && !known.includes(playing.id)) behind = true;
+  return { gone, behind };
+}
+function saveGames(moved = true) {
+  const { gone, behind } = meet();
+  if (behind) return catchUp();
+  if (moved && playing && !playing.done) playing.rev = (playing.rev ?? 0) + 1;
+  store.set("gone", gone);
+  if (!store.set("games", games) && !warned) { warned = true; toast("This phone is full, so I can't save your game. Please keep it open."); }
+}
+function catchUp() { const { id } = playing; playing = null; setTimeout(() => games.some((g) => g.id === id) ? show("game", { id }) : home()); }
+function lookAround() {
+  const before = known.join(), { behind } = meet();
+  if (behind) catchUp(); else if ($(".tiles") && !$("#dialog").open && known.join() !== before) show("home");
+}
+addEventListener("storage", (e) => { if (e.key === "fg.games") lookAround(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lookAround(); else if (playing && !playing.done) saveGames(); });
+addEventListener("pagehide", () => { if (playing && !playing.done) saveGames(); });
+function addPerson(n) { people = store.get("people", people); if (n && !people.includes(n)) { people = [...people, n].slice(-12); store.set("people", people); } }
+function addScore(x) { scores = [{ at: Date.now(), ...x }, ...store.get("scores", scores)].slice(0, 400); store.set("scores", scores); }
 
 let dbOpen;
 const db = () => dbOpen ??= new Promise((ok, no) => {
@@ -69,10 +100,10 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = Ma
 /* ---------- small helpers ---------- */
 let toastTimer;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.className = "on"; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.className = "", 3200); }
-function ask(html, done) {
+function ask(html, done, other) {
   const d = $("#dialog");
   d.innerHTML = `<form method="dialog">${html}</form>`;
-  d.onclose = () => { const v = d.returnValue; d.returnValue = ""; if (v === "yes") done?.(d); };
+  d.onclose = () => { const v = d.returnValue; d.returnValue = ""; if (v === "yes") done?.(d); else if (v === "new") other?.(d); };
   d.showModal();
 }
 const sure = (title, yes, done) => ask(`<h2>${esc(title)}</h2><button class="btn" value="yes">${esc(yes)}</button><button class="btn light" value="no">Cancel</button>`, done);
@@ -89,14 +120,16 @@ function go(to, arg = {}, replace = false) {
   history[replace ? "replaceState" : "pushState"]({ to, arg }, "", address());
   show(to, arg);
 }
+let left = false; // someone just walked out of a game that isn't finished
 function show(to, arg = {}) {
-  leave(); leave = () => {};
+  left = false; leave(); leave = () => {};
   $("#toast").className = "";
   if ($("#dialog").open) { $("#dialog").onclose = null; $("#dialog").close(); }
   if (!me && to !== "hello") { arg = { to, arg }; to = "hello"; }
   document.body.className = ["hello", "home", "challenge", "pass"].includes(to) ? "home" : "";
   scrollTo(0, 0);
   screens[to](arg);
+  if (left && to === "home" && games.length) toast("Your game is saved. Tap Carry on to go back to it.");
 }
 const home = () => go("home", {}, true);
 const bar = (title, chip = "") => `<header class="bar"><button class="back" aria-label="Back" data-back>‹</button><h2>${esc(title)}</h2><span class="chip" id="chip">${chip}</span></header>`;
@@ -134,9 +167,10 @@ const icons = {
 };
 
 screens.home = () => {
+  let all = false;
   const draw = () => {
     app.innerHTML = `${scene()}<div class="pad on-field"><h1>${avatar(me)}${window.HELLO}, ${esc(me)}!</h1>
-      ${games.length ? `<div class="games">${games.slice(0, 4).map((g) => `<div class="open"><div><b>${esc(titleOf(g))}</b><small>${esc(g.players.length > 1 ? list(g.players) : g.chal ? `Challenge from ${g.chal.name}` : "On your own")}</small></div><button class="btn gold" data-game="${g.id}">Carry on</button><button class="x" data-remove="${g.id}" aria-label="Remove this game">×</button></div>`).join("")}</div>` : ""}
+      ${games.length ? `<div class="games">${games.slice(0, all ? 99 : 4).map((g) => `<div class="open"><div><b>${esc(titleOf(g))}</b><small>${esc(g.players.length > 1 ? list(g.players) : g.chal ? `Challenge from ${g.chal.name}` : "On your own")}</small></div><button class="btn gold" data-game="${g.id}">Carry on</button><button class="x" data-remove="${g.id}" aria-label="Remove this game">×</button></div>`).join("")}${!all && games.length > 4 ? `<button class="btn light" data-all>Show ${games.length - 4} more</button>` : ""}</div>` : ""}
       ${[["Puzzles", PUZZLES], ["Family games", Object.keys(FAMILY).filter((k) => !FAMILY[k].live)], ["Play with Claude", Object.keys(FAMILY).filter((k) => FAMILY[k].live)]].filter(([, ks]) => ks.length).map(([t, ks]) => `<h2>${t}</h2><div class="tiles">${ks.map((k) => `<button class="tile" data-kind="${k}">${icons[k] ?? FAMILY[k].icon}<span class="big">${NAMES[k]}</span></button>`).join("")}</div>`).join("")}
       <div class="foot"><button data-to="photos">${inAlbum() ? "Family photos" : "My photos"}</button><button data-to="scores">Scores</button><button data-more>More</button></div></div>`;
   };
@@ -145,10 +179,16 @@ screens.home = () => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset;
     if (FAMILY[d.kind]?.link) location.href = FAMILY[d.kind].link;
-    else if (d.kind) go(FAMILY[d.kind]?.screen ?? "setup", { kind: d.kind });
+    else if (d.kind) {
+      // Someone who comes back for the quiz taps its picture first. Don't let them type everything again.
+      const g = FAMILY[d.kind] && !FAMILY[d.kind].screen && games.find((x) => x.kind === d.kind), fresh = () => go(FAMILY[d.kind]?.screen ?? "setup", { kind: d.kind });
+      if (!g) return fresh();
+      ask(`<h2>You're still in the middle of one</h2><p>${esc(titleOf(g))}${g.players.length > 1 ? ` with ${esc(list(g.players))}` : ""}. Everything you filled in is saved.</p><button class="btn gold" value="yes">Carry on</button><button class="btn light" value="new">Start a new one</button>`, () => go("game", { id: g.id }), fresh);
+    }
+    else if ("all" in d) { all = true; draw(); }
     else if (d.to) go(d.to);
     else if (d.game) go("game", { id: d.game });
-    else if (d.remove) sure("Stop this game?", "Remove it", () => { games = games.filter((g) => g.id !== d.remove); saveGames(); draw(); });
+    else if (d.remove) sure("Remove this game and everything filled in?", "Remove it", () => { games = games.filter((g) => g.id !== d.remove); saveGames(); draw(); });
     else if ("more" in d) more();
   };
   leave = () => { $("#app").onclick = null; };
@@ -273,6 +313,7 @@ async function begin(o, replace = true) {
     g.cards = layout.map((i) => faces[i]); g.got = {}; g.up = []; g.turns = 0;
   }
   games = [g, ...games]; saveGames();
+  navigator.storage?.persist?.().catch(() => {});
   go("game", { id: g.id }, replace);
 }
 
@@ -369,6 +410,7 @@ const keyboard = (enter) => `<div class="keys">${ROWS.map((r, i) => `<div>${i ==
 screens.game = ({ id }) => {
   const g = games.find((x) => x.id === id);
   if (!g) return home();
+  playing = g;
   const ui = ({ wordle, crossword, sudoku, memory, quiz, know, baby: quiz, where, timeline, bingo }[g.kind] ?? FAMILY[g.kind].play)(g);
   ui.draw();
   const onKey = (e) => {
@@ -377,9 +419,9 @@ screens.game = ({ id }) => {
     const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
     if (/^([A-Z0-9]|Enter|Backspace|Arrow\w+)$/.test(k)) { e.preventDefault(); ui.key(k); }
   };
-  const tick = setInterval(() => { if (!document.hidden && !g.done) { g.secs++; if (g.secs % 10 === 0) saveGames(); } }, 1000);
+  const tick = setInterval(() => { if (!document.hidden && !g.done) { g.secs++; if (g.secs % 10 === 0) saveGames(false); } }, 1000);
   addEventListener("keydown", onKey);
-  leave = () => { clearInterval(tick); removeEventListener("keydown", onKey); if (!g.done) saveGames(); };
+  leave = () => { clearInterval(tick); removeEventListener("keydown", onKey); if (playing === g) { if (!g.done) { saveGames(); left = true; } playing = null; } };
 };
 function ending(g, title) {
   const many = g.players.length > 1, won = g.results.filter((r) => r.won).map((r) => r.name);
@@ -797,8 +839,10 @@ function arrive() {
   paintCast();
   const c = readLink(location.hash), bad = location.hash.startsWith("#play=") && !c;
   const family = ALBUM && location.hash.startsWith("#family=") ? window.INVITE || readFamily(location.hash) : "";
-  history.replaceState({ to: "home", arg: {} }, "", address());
-  if (c) go("challenge", c); else show("home");
+  // After a refresh you are back in the game you were in.
+  const was = !c && history.state?.to === "game" && games.some((g) => g.id === history.state.arg.id) ? history.state : null;
+  history.replaceState(was ?? { to: "home", arg: {} }, "", address());
+  if (c) go("challenge", c); else if (was) show("game", was.arg); else show("home");
   if (bad) toast("That challenge link doesn't work. Ask for a new one.");
   Promise.resolve(joinByLink(family, () => { if ($(".tiles")) show("home"); })).then(syncCast).catch(() => {});
 }
